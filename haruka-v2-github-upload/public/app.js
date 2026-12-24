@@ -1257,13 +1257,19 @@
   }
 
   let toastTimer = null;
-  function showToast(msg, ms = 2800) {
+  let toastHideTimer = null;
+  function showToast(msg, ms = 5000) {
     const el = $('#toast');
     if (!el) return;
+    const holdMs = Math.max(4500, Number(ms) || 5000);
     el.textContent = msg;
-    el.classList.remove('hidden');
+    el.classList.remove('hidden', 'fading');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.add('hidden'), ms);
+    clearTimeout(toastHideTimer);
+    toastTimer = setTimeout(() => {
+      el.classList.add('fading');
+      toastHideTimer = setTimeout(() => el.classList.add('hidden'), 650);
+    }, holdMs);
   }
 
   function getPersonas(lang = state.lang) {
@@ -3115,19 +3121,154 @@
         payload.imageMimeType = imageMimeType || 'image/jpeg';
       }
 
-      // 2-Track Ultra-Fast Path for text/WebSpeech/Groq-Whisper (~0.7s to first AI reply + audio!)
+      // 2-Track Ultra-Fast SSE Streaming Path (~0.35s first token + early-fire TTS!)
       if (!audioBase64) {
-        const fastResp = await fetch('/api/ai/reply-fast', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          signal: controller.signal
-        });
-        if (!fastResp.ok) {
-          const err = await fastResp.json().catch(() => ({}));
-          throw new Error(err.error || err.message || `응답 오류 (${fastResp.status})`);
+        let fastData = null;
+        let earlySpoken = false;
+        const parseLabeledStream = (raw) => {
+          const out = { jp: '', reading: '', ko: '', jpDone: false };
+          const lines = String(raw || '').split(/\r?\n/);
+          for (let li = 0; li < lines.length; li++) {
+            const ln = lines[li].trim();
+            if (/^JP\s*:/i.test(ln)) {
+              out.jp = ln.replace(/^JP\s*:\s*/i, '').trim();
+              if (li < lines.length - 1) out.jpDone = true;
+            } else if (/^READING\s*:/i.test(ln)) {
+              out.reading = ln.replace(/^READING\s*:\s*/i, '').trim();
+              if (out.jp) out.jpDone = true;
+            } else if (/^KO\s*:/i.test(ln)) {
+              out.ko = ln.replace(/^KO\s*:\s*/i, '').trim();
+              if (out.jp) out.jpDone = true;
+            } else if (!out.jp && ln && !/^(JP|READING|KO)\s*:/i.test(ln)) {
+              out.jp = ln;
+            }
+          }
+          return out;
+        };
+
+        try {
+          const streamResp = await fetch('/api/ai/reply-stream', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: controller.signal
+          });
+          if (streamResp.ok && streamResp.body && (streamResp.headers.get('content-type') || '').includes('text/event-stream')) {
+            const reader = streamResp.body.getReader();
+            const decoder = new TextDecoder();
+            let buf = '';
+            let rawAcc = '';
+            let liveAiMsg = null;
+            let liveJpEl = null;
+            let liveKoEl = null;
+            let streamFallback = false;
+            let streamUsage = null;
+
+            const ensureLiveBubble = () => {
+              if (liveAiMsg) return;
+              liveAiMsg = { role: 'ai', jp: '', ipa: '', reading: '', ko: '', suggestions: [] };
+              activeMsgs.push(liveAiMsg);
+              if (getActiveConversationKey() === targetConvKey) {
+                const container = $('#chatMessages');
+                const typingNode = container && container.querySelector('.typing-dots')?.closest('.msg');
+                if (typingNode) typingNode.remove();
+                const row = document.createElement('div');
+                row.className = 'msg ai msg-row';
+                row.innerHTML = `<div class="ai-row"><button class="ai-avatar ai-avatar-btn" type="button">${renderAvatarInner(targetPersona)}</button><div class="ai-content"><div class="ai-jp"></div><div class="ai-ko"></div></div></div>`;
+                if (container) {
+                  container.appendChild(row);
+                  liveJpEl = row.querySelector('.ai-jp');
+                  liveKoEl = row.querySelector('.ai-ko');
+                  scrollToBottom();
+                }
+              }
+            };
+
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              buf += decoder.decode(value, { stream: true });
+              const frames = buf.split(/\r?\n\r?\n/);
+              buf = frames.pop() || '';
+              for (const frame of frames) {
+                const dl = frame.split(/\r?\n/).find((l) => l.startsWith('data:'));
+                if (!dl) continue;
+                let ev = null;
+                try { ev = JSON.parse(dl.slice(5).trim()); } catch (_) { continue; }
+                if (ev.safetyBlocked && ev.reply) {
+                  fastData = ev;
+                  break;
+                }
+                if (ev.fallback) {
+                  streamFallback = true;
+                  break;
+                }
+                if (ev.delta) {
+                  rawAcc += ev.delta;
+                  const parsed = parseLabeledStream(rawAcc);
+                  if (parsed.jp) {
+                    ensureLiveBubble();
+                    liveAiMsg.jp = parsed.jp;
+                    liveAiMsg.reading = parsed.reading;
+                    liveAiMsg.ko = parsed.ko;
+                    if (liveJpEl) liveJpEl.textContent = parsed.jp;
+                    if (liveKoEl && parsed.ko) liveKoEl.textContent = parsed.ko;
+                    if (parsed.jpDone && !earlySpoken && getActiveConversationKey() === targetConvKey) {
+                      earlySpoken = true;
+                      window.HarukaUX?.playSound('receive');
+                      if (state.autoSpeak) {
+                        speak(parsed.jp, targetPersona, targetLang, () => {
+                          if (state.handsFree) scheduleHandsFreeMic(targetConvKey, 380);
+                        });
+                      } else {
+                        prefetchTts(parsed.jp, targetPersona, targetLang);
+                      }
+                    }
+                  }
+                }
+                if (ev.done) {
+                  streamUsage = ev.tokenUsage || null;
+                }
+              }
+              if (streamFallback || fastData) break;
+            }
+
+            if (!streamFallback && !fastData && rawAcc.trim()) {
+              const finalParsed = parseLabeledStream(rawAcc);
+              if (finalParsed.jp) {
+                if (liveAiMsg) {
+                  const idx = activeMsgs.indexOf(liveAiMsg);
+                  if (idx >= 0) activeMsgs.splice(idx, 1);
+                }
+                fastData = {
+                  reply: { jp: finalParsed.jp, reading: finalParsed.reading, ipa: '', ko: finalParsed.ko },
+                  newMemory: '',
+                  tokenUsage: streamUsage
+                };
+              }
+            } else if (streamFallback && liveAiMsg) {
+              const idx = activeMsgs.indexOf(liveAiMsg);
+              if (idx >= 0) activeMsgs.splice(idx, 1);
+            }
+          }
+        } catch (sErr) {
+          if (sErr?.name === 'AbortError') throw sErr;
         }
-        const fastData = await fastResp.json();
+
+        // Seamless fallback to /api/ai/reply-fast if stream didn't complete
+        if (!fastData) {
+          const fastResp = await fetch('/api/ai/reply-fast', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+            signal: controller.signal
+          });
+          if (!fastResp.ok) {
+            const err = await fastResp.json().catch(() => ({}));
+            throw new Error(err.error || err.message || `응답 오류 (${fastResp.status})`);
+          }
+          fastData = await fastResp.json();
+        }
         if (!fastData?.reply?.jp) {
           throw new Error('AI 응답이 비어 있습니다. 다시 시도해 주세요.');
         }
@@ -3144,7 +3285,7 @@
           userMsg.check = fastData.check;
         }
         activeMsgs.push(aiMsgObj);
-        window.HarukaUX?.playSound('receive');
+        if (!earlySpoken) window.HarukaUX?.playSound('receive');
         if ($('#callOverlay') && !$('#callOverlay').classList.contains('hidden')) {
           if ($('#callCaptionMain')) $('#callCaptionMain').textContent = fastData.reply.jp;
           if ($('#callCaptionKo')) $('#callCaptionKo').textContent = fastData.reply.ko || '';
@@ -3156,8 +3297,8 @@
           sendingPersonaId = null;
         }
 
-        // Fire TTS audio FIRST in parallel with DOM render & storage save for zero perceived audio gap!
-        if (getActiveConversationKey() === targetConvKey) {
+        // Fire TTS audio if not already early-fired during SSE stream
+        if (!earlySpoken && getActiveConversationKey() === targetConvKey) {
           if (state.autoSpeak) {
             speak(fastData.reply.jp, targetPersona, targetLang, () => {
               if (state.handsFree) scheduleHandsFreeMic(targetConvKey, 380);

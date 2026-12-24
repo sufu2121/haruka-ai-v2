@@ -2795,6 +2795,184 @@ reading (Hiragana/Pinyin/IPA), meaning (<=30 chars in ${uiLangNames[uiLang]}), e
     return sendJson(res, 200, { text, engine: 'groq-whisper-v3-turbo' });
   }
 
+  // Track 1-Stream: Real-Time SSE Streaming AI Reply (~0.35s TTFT + Early-Fire TTS!)
+  if (req.method === 'POST' && pathname === '/api/ai/reply-stream') {
+    const rl = checkRateLimit(ip, 'ai', 40, 60000);
+    if (!rl.allowed) {
+      return sendJson(res, 429, { error: '대화 요청이 너무 빠릅니다. 잠시 후 다시 보내 주세요.' }, { 'Retry-After': String(rl.retryAfterSec) });
+    }
+    const body = await readRequestBody(req, 512 * 1024);
+    const { apiKey, savedConfig } = resolveRequestApiKey(body);
+    if (!apiKey) {
+      return sendJson(res, 400, { error: 'NO_API_KEY', message: '⚙️ 설정에서 본인 Gemini API 키를 먼저 입력해 주세요.' });
+    }
+    const rawMsg = typeof body.userMessage === 'string' ? stripControlChars(body.userMessage, 1005) : '';
+    if (!rawMsg || rawMsg.length > 1000) {
+      return sendJson(res, 400, { error: '메시지를 1~1,000자 이내로 입력해 주세요.' });
+    }
+    const safetyHit = checkAllContextSafety(body, rawMsg);
+    if (safetyHit) {
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        'X-Accel-Buffering': 'no'
+      });
+      res.write(`data: ${JSON.stringify({ safetyBlocked: true, reply: safetyHit.reply, check: safetyHit.check, done: true })}\n\n`);
+      return res.end();
+    }
+    const quota = checkDailyFreeTurnQuota(ip, Boolean(sanitizeApiKey(body?.apiKey)));
+    if (!quota.allowed) {
+      return sendJson(res, 429, { error: `오늘의 무료 대화 한도(${DAILY_FREE_TURN_LIMIT}턴)에 도달했어요.` });
+    }
+
+    const mode = ['free', 'opic', 'crisis', 'tmi', 'dating'].includes(body.mode) ? body.mode : 'free';
+    const rawLang = String(body.lang || 'ja');
+    const lang = ['ja', 'en', 'zh', 'es', 'ko'].includes(rawLang) ? rawLang : (mode === 'opic' ? 'en' : 'ja');
+    const rawUserSpeakLang = String(body.userSpeakLang || lang);
+    const userSpeakLang = ['ja', 'en', 'zh', 'es', 'ko'].includes(rawUserSpeakLang) ? rawUserSpeakLang : lang;
+    const rawUiLang = String(body.uiLang || 'ko');
+    const uiLang = ['ko', 'ja', 'en', 'zh', 'es'].includes(rawUiLang) ? rawUiLang : 'ko';
+    const level = ['beginner', 'intermediate', 'native'].includes(body.level) ? body.level : 'intermediate';
+    const includeReading = body.includeReading !== false;
+    const model = resolveValidModel(body.model || savedConfig.model);
+
+    const uiLangNames = { ko: 'Korean', ja: 'Japanese', en: 'English', zh: 'Simplified Chinese', es: 'Spanish' };
+    const pName = stripSingleLine(body.persona?.name || 'Haruka', 60);
+    const pRole = stripSingleLine(body.persona?.role || 'Friend', 80);
+    const pStyle = stripSingleLine(body.persona?.speechStyle || 'Natural everyday tone', 200);
+    const memoryContext = stripSingleLine(body.memoryContext || '', 420);
+    const missionWords = Array.isArray(body.missionWords)
+      ? body.missionWords.map((w) => stripControlChars(w, 30)).filter(Boolean).slice(0, 3)
+      : [];
+    const certExam = stripSingleLine(body.certExam || 'opic', 16).toLowerCase();
+    const certRoleMap = {
+      opic: 'You are Emma, an ACTFL OPIc examiner. React briefly and ask 1 sharp follow-up.',
+      ielts: 'You are Eleanor, a British IELTS examiner. React concisely and ask 1 follow-up.',
+      jlpt: 'You are Haruka, a JLPT speaking coach. Reply naturally in Japanese and ask 1 follow-up.',
+      hskk: 'You are Mei, an HSKK Chinese oral examiner. Reply in Mandarin and ask 1 follow-up.',
+      dele: 'You are Elena, a DELE Spanish examiner. Reply in Spanish and ask 1 follow-up.',
+      topik: 'You are Seoyeon, a TOPIK Korean examiner. Reply politely in Korean and ask 1 follow-up.'
+    };
+    const modeHint = mode === 'opic'
+      ? (certRoleMap[certExam] || certRoleMap.opic)
+      : (mode === 'dating'
+        ? `Blind date roleplay as ${pName} (${pRole}). ${stripControlChars(body.datingContext || '', 220)}`
+        : (mode === 'crisis' && body.crisisContext?.missionKo
+          ? `Crisis roleplay. Stay in character. Mission: ${stripControlChars(body.crisisContext.missionKo, 160)}`
+          : (mode === 'tmi' && body.tmiContext?.titleKo
+            ? `Fun cultural TMI chat about ${stripControlChars(body.tmiContext.titleKo, 70)}.`
+            : `Persona: ${pName} (${pRole}). Style: ${pStyle}.`)));
+
+    const readingLine = includeReading
+      ? `READING: <${lang === 'ja' ? 'Hiragana' : (lang === 'zh' ? 'Pinyin' : (lang === 'ko' ? 'Romanization' : `phonetic reading in ${uiLangNames[uiLang]}`))}>\n`
+      : '';
+    const systemInstruction = `Reply naturally like a real human in ${uiLangNames[lang]} (1-2 short conversational sentences, level: ${level}). ${modeHint} Keep PG-13. User speaks ${uiLangNames[userSpeakLang]}.${memoryContext ? ` Facts: ${memoryContext}` : ''}${missionWords.length ? ` Encourage: ${missionWords.join(', ')}` : ''}
+OUTPUT EXACTLY IN THESE LABELED LINES (no markdown, no extra text):
+JP: <your natural reply in ${uiLangNames[lang]}>
+${readingLine}KO: <natural translation in ${uiLangNames[uiLang]}>`;
+
+    const contents = buildGeminiContents(body.history, rawMsg, null);
+    const generationConfig = { temperature: 0.7, maxOutputTokens: 190 };
+    if (/gemini-(2\.5|3\.)/i.test(model)) {
+      generationConfig.thinkingConfig = { thinkingBudget: 0 };
+    }
+    const payloadStr = JSON.stringify({
+      contents,
+      systemInstruction: { parts: [{ text: systemInstruction }] },
+      generationConfig,
+      safetySettings: [
+        { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
+        { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
+        { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
+        { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' }
+      ]
+    });
+
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream; charset=utf-8',
+      'Cache-Control': 'no-cache, no-transform',
+      'Connection': 'keep-alive',
+      'X-Accel-Buffering': 'no'
+    });
+    res.flushHeaders?.();
+
+    const upUrl = new URL(`https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${encodeURIComponent(apiKey)}`);
+    const upReq = https.request(upUrl, {
+      method: 'POST',
+      agent: KEEP_ALIVE_HTTPS_AGENT,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Length': Buffer.byteLength(payloadStr)
+      },
+      timeout: 8000
+    }, (upRes) => {
+      if (upRes.statusCode < 200 || upRes.statusCode >= 300) {
+        res.write(`data: ${JSON.stringify({ error: `HTTP_${upRes.statusCode}`, fallback: true })}\n\n`);
+        return res.end();
+      }
+      let sseBuf = '';
+      let usage = null;
+      upRes.setEncoding('utf8');
+      upRes.on('data', (chunk) => {
+        sseBuf += chunk;
+        const frames = sseBuf.split(/\r?\n\r?\n/);
+        sseBuf = frames.pop() || '';
+        for (const frame of frames) {
+          const dataLine = frame.split(/\r?\n/).find((l) => l.startsWith('data:'));
+          if (!dataLine) continue;
+          const jsonStr = dataLine.slice(5).trim();
+          if (!jsonStr || jsonStr === '[DONE]') continue;
+          try {
+            const env = JSON.parse(jsonStr);
+            const delta = env?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+            if (env?.usageMetadata) {
+              usage = {
+                promptTokens: Number(env.usageMetadata.promptTokenCount) || 0,
+                outputTokens: Number(env.usageMetadata.candidatesTokenCount) || 0,
+                totalTokens: Number(env.usageMetadata.totalTokenCount) || 0
+              };
+            }
+            if (delta && !res.writableEnded) {
+              res.write(`data: ${JSON.stringify({ delta })}\n\n`);
+            }
+          } catch (_) {}
+        }
+      });
+      upRes.on('end', () => {
+        if (!res.writableEnded) {
+          res.write(`data: ${JSON.stringify({ done: true, modelUsed: model, tokenUsage: usage })}\n\n`);
+          res.end();
+        }
+      });
+      upRes.on('error', () => {
+        if (!res.writableEnded) {
+          res.write(`data: ${JSON.stringify({ error: 'STREAM_ERR', fallback: true })}\n\n`);
+          res.end();
+        }
+      });
+    });
+
+    upReq.on('timeout', () => {
+      upReq.destroy();
+      if (!res.writableEnded) {
+        res.write(`data: ${JSON.stringify({ error: 'TIMEOUT', fallback: true })}\n\n`);
+        res.end();
+      }
+    });
+    upReq.on('error', () => {
+      if (!res.writableEnded) {
+        res.write(`data: ${JSON.stringify({ error: 'NET_ERR', fallback: true })}\n\n`);
+        res.end();
+      }
+    });
+    req.on('close', () => {
+      if (!upReq.destroyed) upReq.destroy();
+    });
+    upReq.write(payloadStr);
+    upReq.end();
+    return;
+  }
+
   // Track 1: Ultra-Fast AI Reply Only (~0.6s — 4x fewer output tokens, instant TTS!)
   if (req.method === 'POST' && pathname === '/api/ai/reply-fast') {
     const rl = checkRateLimit(ip, 'ai', 40, 60000);
