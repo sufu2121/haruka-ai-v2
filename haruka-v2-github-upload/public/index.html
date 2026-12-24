@@ -169,8 +169,6 @@
         <div class="persona-bar" id="personaBar" role="tablist" aria-label="대화 상대 선택"></div>
 
         <form id="chatForm" class="input-pill">
-          <button id="btnPhotoTalk" class="photo-talk-btn" type="button" title="사진 찍어 말하기 (Vision 회화)" aria-label="사진 보내기">📸</button>
-          <input id="photoTalkInput" type="file" accept="image/*" class="hidden" />
           <input
             id="chatInput"
             type="text"
@@ -293,13 +291,7 @@
 
           <button class="mode-item toss-item" id="btnOpenDiary" type="button">
             <span class="mode-icon">📔</span>
-            <span class="mode-text"><strong>오늘의 외국어 일기 · 카드</strong></span>
-            <span class="toss-chev">›</span>
-          </button>
-
-          <button class="mode-item toss-item" id="btnOpenQuoteRoleplay" type="button">
-            <span class="mode-icon">🎬</span>
-            <span class="mode-text"><strong>대사·가사 붙여넣기 롤플레이</strong></span>
+            <span class="mode-text"><strong>외국어 일기장</strong></span>
             <span class="toss-chev">›</span>
           </button>
 
@@ -460,10 +452,10 @@
         </div>
 
         <div class="field">
-          <label>화면 비율 (UI 크기) <strong id="uiScaleVal">92%</strong></label>
+          <label>화면 비율 (UI 크기) <strong id="uiScaleVal">85%</strong></label>
           <div class="silence-chips" id="uiScaleChips" role="group" aria-label="화면 비율 조정">
-            <button class="silence-chip" data-ui-scale="0.85" type="button">85% 넓게</button>
-            <button class="silence-chip active" data-ui-scale="0.92" type="button">92% 추천</button>
+            <button class="silence-chip active" data-ui-scale="0.85" type="button">85% 추천</button>
+            <button class="silence-chip" data-ui-scale="0.92" type="button">92% 보통</button>
             <button class="silence-chip" data-ui-scale="1.00" type="button">100% 크게</button>
           </div>
         </div>
@@ -959,40 +951,37 @@
     </div>
   </div>
 
-  <!-- Daily Foreign-Language Diary & 9:16 Insta Card Modal -->
-  <div id="diaryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="오늘의 외국어 일기">
+  <!-- Foreign-Language Diary App Modal (Write + Native Polish + Archive + 9:16 Card) -->
+  <div id="diaryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="외국어 일기장">
     <div class="modal-card v2-sheet">
       <div class="modal-head">
-        <h2>📔 오늘의 외국어 일기</h2>
+        <h2>📔 외국어 일기장</h2>
         <button id="btnCloseDiary" class="close-btn" type="button">✕</button>
       </div>
       <div class="modal-body v2-body">
-        <div class="diary-preview-card" id="diaryPreviewCard">
+        <div class="diary-write-box">
           <div class="diary-date" id="diaryDate">TODAY · HARUKA V2</div>
-          <div class="diary-title" id="diaryTitle">오늘의 대화를 일기로 정리해 볼까요?</div>
-          <div class="diary-text" id="diaryText">대화를 1~2턴 나눈 뒤 생성 버튼을 누르면, 오늘 나눈 이야기가 원어민 일기와 9:16 인스타 스토리 카드로 완성돼요.</div>
+          <textarea id="diaryWriteInput" class="quote-textarea" rows="3" maxlength="800" placeholder="오늘 있었던 일을 한국어나 외국어로 편하게 적어 보세요! 원어민 표현으로 자연스럽게 다듬고 저장해 드려요."></textarea>
+          <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:6px;">
+            <button id="btnGenerateDiary" class="primary-btn" style="flex:1;" type="button">✍️ 원어민 첨삭 · 저장</button>
+            <button id="btnDiaryFromChat" class="quiet-btn" type="button">💬 대화로 자동쓰기</button>
+          </div>
+        </div>
+        <div class="diary-preview-card hidden" id="diaryPreviewCard">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div class="diary-title" id="diaryTitle"></div>
+            <button id="btnDiarySpeak" class="quiet-btn" type="button">🔊 듣기</button>
+          </div>
+          <div class="diary-text" id="diaryText"></div>
           <div class="diary-ko" id="diaryKo"></div>
           <div class="diary-key hidden" id="diaryKeyPhrase"></div>
+          <div class="diary-tip hidden" id="diaryTip"></div>
+          <button id="btnDownloadDiaryCard" class="quiet-btn" style="align-self:flex-start;margin-top:4px;" type="button">📥 9:16 카드 저장</button>
         </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button id="btnGenerateDiary" class="primary-btn" style="flex:1;" type="button">✨ 오늘 일기 생성</button>
-          <button id="btnDownloadDiaryCard" class="quiet-btn hidden" style="flex:1;" type="button">📥 9:16 카드 저장</button>
+        <div class="diary-archive-wrap">
+          <div class="diary-archive-head">📚 저장된 내 일기 <span id="diaryArchiveCount">0</span></div>
+          <div id="diaryArchiveList" class="diary-archive-list"></div>
         </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Quote / Lyrics Paste Roleplay Modal -->
-  <div id="quoteModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="대사 가사 롤플레이">
-    <div class="modal-card v2-sheet">
-      <div class="modal-head">
-        <h2>🎬 대사·가사 붙여넣기 롤플레이</h2>
-        <button id="btnCloseQuote" class="close-btn" type="button">✕</button>
-      </div>
-      <div class="modal-body v2-body">
-        <p class="field-hint" style="margin:0;font-size:0.82rem;color:var(--ink-2);">좋아하는 애니·영화 대사, 팝송 가사, 뉴스 문장을 붙여넣으면 핵심 표현 3개를 뽑아 바로 그 장면 롤플레이를 시작해요!</p>
-        <textarea id="quoteInput" rows="4" class="quote-textarea" maxlength="600" placeholder="예: I'll make him an offer he can't refuse. / 君の名は..."></textarea>
-        <button id="btnStartQuoteRoleplay" class="primary-btn full" type="button">🎬 이 장면으로 롤플레이 시작</button>
       </div>
     </div>
   </div>

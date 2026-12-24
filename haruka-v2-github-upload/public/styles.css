@@ -1,5 +1,5 @@
 :root {
-  --ui-scale: 0.92;
+  --ui-scale: 0.85;
   --bg: #FDF7FA;
   --surface: rgba(255, 255, 255, 0.72);
   --ink: #1D1D1F;
@@ -17,7 +17,7 @@
 * { box-sizing: border-box; }
 
 html {
-  font-size: calc(16px * var(--ui-scale, 0.92));
+  font-size: calc(16px * var(--ui-scale, 0.85));
 }
 
 html, body {
@@ -42,9 +42,8 @@ html, body {
 .liquid-orb {
   position: absolute;
   border-radius: 50%;
-  filter: blur(72px);
-  will-change: transform, opacity;
-  transition: opacity 0.6s ease, filter 0.6s ease;
+  will-change: transform;
+  transition: opacity 0.6s ease;
 }
 
 .liquid-orb.orb-1 {
@@ -729,20 +728,20 @@ body.user-recording .liquid-orb {
 
 .topic-chip {
   flex-shrink: 0;
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  background: rgba(255, 255, 255, 0.68);
-  backdrop-filter: blur(16px) saturate(180%);
-  -webkit-backdrop-filter: blur(16px) saturate(180%);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.035), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.62);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.95);
   color: var(--ink-2);
-  padding: 5px 11px;
+  padding: 3px 9px;
   border-radius: 999px;
   font-family: 'Noto Sans JP', 'Pretendard', sans-serif;
-  font-size: 0.73rem;
+  font-size: 0.68rem;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: background 0.15s, color 0.15s, transform 0.14s, box-shadow 0.15s;
+  transition: background 0.15s, color 0.15s, transform 0.14s;
 }
 
 .topic-chip:hover {
@@ -4108,8 +4107,8 @@ body.user-recording .liquid-orb {
   --spring-snappy: cubic-bezier(0.22, 1.18, 0.36, 1);
 }
 
-.msg-row {
-  animation: springBubbleIn 0.42s var(--spring-snappy) both;
+.msg-row:last-child {
+  animation: springBubbleIn 0.32s var(--spring-snappy) both;
 }
 
 @keyframes springBubbleIn {
@@ -4474,4 +4473,223 @@ html[data-theme="midnight"] .header-name {
 .upgrade-card-ko { font-size: 0.8rem; color: var(--ink-2); }
 .call-header-btn {
   font-size: 0.92rem;
+}
+
+
+/* ============================================================================
+ * UNIFIED LIQUID GLASS OVERLAYS (ZERO GRAY!) + COMPLETE DARK LIQUID MODE
+ * ========================================================================== */
+
+/* 1. Replace ALL gray modal/drawer backdrops with soft translucent Liquid Glass mist */
+.modal-backdrop,
+.drawer-backdrop {
+  background: radial-gradient(circle at 25% 20%, rgba(255, 228, 242, 0.42) 0%, rgba(224, 242, 254, 0.36) 55%, rgba(248, 236, 244, 0.44) 100%) !important;
+  backdrop-filter: blur(14px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(160%) !important;
+}
+
+/* 2. Unify ALL modals, full-screen sheets, profile card & drawer to Sakura-Sky Liquid Glass */
+.modal-card,
+.modal-card.v2-sheet,
+.modal-card.fullscreen-sheet,
+.modal-card.profile-card,
+.modal-card.phrases-card,
+.modal-card.lang-pair-card,
+.modal-card.word-pop-card,
+.drawer-panel {
+  background: linear-gradient(160deg, rgba(255, 248, 252, 0.88) 0%, rgba(246, 250, 255, 0.84) 52%, rgba(253, 242, 248, 0.88) 100%) !important;
+  backdrop-filter: blur(22px) saturate(190%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(190%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.94) !important;
+  box-shadow: 0 22px 54px rgba(157, 42, 99, 0.09), 0 4px 14px rgba(56, 189, 248, 0.06), inset 0 1.5px 0 rgba(255, 255, 255, 1) !important;
+}
+
+.modal-card.profile-card {
+  background: linear-gradient(155deg, rgba(255, 242, 249, 0.92) 0%, rgba(240, 249, 255, 0.88) 55%, rgba(252, 236, 246, 0.92) 100%) !important;
+}
+
+.wb-sticky-bar,
+.phrases-toolbar,
+.modal-head,
+.drawer-head {
+  background: rgba(255, 255, 255, 0.42) !important;
+  border-bottom-color: rgba(157, 42, 99, 0.08) !important;
+}
+
+.modal-body,
+.v2-body,
+.drawer-body,
+.phrases-list,
+.wb-list {
+  background: transparent !important;
+}
+
+/* 3. Foreign-Language Diary App styles */
+.diary-write-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.diary-tip {
+  font-size: 0.78rem;
+  color: var(--ink-2);
+  background: rgba(255, 255, 255, 0.55);
+  padding: 7px 10px;
+  border-radius: 10px;
+}
+.diary-archive-wrap {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.diary-archive-head {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--ink-2);
+}
+.diary-archive-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.diary-archive-item {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.diary-archive-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.72rem;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+/* 4. COMPLETE DARK LIQUID GLASS MODE (ZERO white boxes left!) */
+html[data-theme="midnight"] .modal-backdrop,
+html[data-theme="midnight"] .drawer-backdrop {
+  background: rgba(6, 10, 20, 0.68) !important;
+}
+
+html[data-theme="midnight"] .modal-card,
+html[data-theme="midnight"] .modal-card.v2-sheet,
+html[data-theme="midnight"] .modal-card.fullscreen-sheet,
+html[data-theme="midnight"] .modal-card.profile-card,
+html[data-theme="midnight"] .modal-card.phrases-card,
+html[data-theme="midnight"] .modal-card.lang-pair-card,
+html[data-theme="midnight"] .modal-card.word-pop-card,
+html[data-theme="midnight"] .drawer-panel {
+  background: linear-gradient(160deg, rgba(17, 24, 39, 0.92) 0%, rgba(15, 23, 42, 0.9) 55%, rgba(24, 24, 42, 0.92) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+  color: #F1F5F9 !important;
+}
+
+html[data-theme="midnight"] .wb-sticky-bar,
+html[data-theme="midnight"] .phrases-toolbar,
+html[data-theme="midnight"] .modal-head,
+html[data-theme="midnight"] .drawer-head {
+  background: rgba(15, 23, 42, 0.55) !important;
+  border-bottom-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+html[data-theme="midnight"] .check-card,
+html[data-theme="midnight"] .api-card,
+html[data-theme="midnight"] .vocab-card,
+html[data-theme="midnight"] .phrase-card,
+html[data-theme="midnight"] .diary-preview-card,
+html[data-theme="midnight"] .diary-archive-item,
+html[data-theme="midnight"] .upgrade-card-item,
+html[data-theme="midnight"] .streak-card,
+html[data-theme="midnight"] .toss-menu-group,
+html[data-theme="midnight"] .mode-item,
+html[data-theme="midnight"] .profile-dossier,
+html[data-theme="midnight"] .profile-stat-card,
+html[data-theme="midnight"] .report-card,
+html[data-theme="midnight"] .quiz-card,
+html[data-theme="midnight"] .dating-hud,
+html[data-theme="midnight"] .silence-delay-row,
+html[data-theme="midnight"] .vocab-ex-box,
+html[data-theme="midnight"] .diary-tip,
+html[data-theme="midnight"] .diary-key {
+  background: rgba(30, 41, 59, 0.72) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #F1F5F9 !important;
+}
+
+html[data-theme="midnight"] .user-bubble {
+  background: linear-gradient(135deg, #2563EB 0%, #4F46E5 100%) !important;
+  color: #FFFFFF !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+html[data-theme="midnight"] .grade-chip,
+html[data-theme="midnight"] .silence-chip,
+html[data-theme="midnight"] .topic-chip,
+html[data-theme="midnight"] .mic-btn,
+html[data-theme="midnight"] .mic-island,
+html[data-theme="midnight"] .quiet-btn,
+html[data-theme="midnight"] .user-mini-btn,
+html[data-theme="midnight"] .cert-collapse-btn,
+html[data-theme="midnight"] .icon-btn,
+html[data-theme="midnight"] .lp-chip,
+html[data-theme="midnight"] .wb-tab,
+html[data-theme="midnight"] .wb-cert-chip,
+html[data-theme="midnight"] .wb-mode-btn,
+html[data-theme="midnight"] .en-country-popover,
+html[data-theme="midnight"] .en-country-opt {
+  background: rgba(30, 41, 59, 0.85) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #E2E8F0 !important;
+}
+
+html[data-theme="midnight"] .grade-chip.active,
+html[data-theme="midnight"] .silence-chip.active,
+html[data-theme="midnight"] .lp-chip.active,
+html[data-theme="midnight"] .wb-tab.active,
+html[data-theme="midnight"] .wb-cert-chip.active,
+html[data-theme="midnight"] .wb-mode-btn.active {
+  background: linear-gradient(135deg, #38BDF8 0%, #6366F1 100%) !important;
+  color: #0B1120 !important;
+  border-color: transparent !important;
+}
+
+html[data-theme="midnight"] input,
+html[data-theme="midnight"] textarea,
+html[data-theme="midnight"] select,
+html[data-theme="midnight"] .quote-textarea,
+html[data-theme="midnight"] .wb-search {
+  background: rgba(15, 23, 42, 0.82) !important;
+  color: #F8FAFC !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+html[data-theme="midnight"] .modal-head h2,
+html[data-theme="midnight"] .drawer-title,
+html[data-theme="midnight"] .mode-text strong,
+html[data-theme="midnight"] .field label,
+html[data-theme="midnight"] .switch-row,
+html[data-theme="midnight"] .check-jp,
+html[data-theme="midnight"] .diary-title,
+html[data-theme="midnight"] .diary-text,
+html[data-theme="midnight"] .upgrade-card-text,
+html[data-theme="midnight"] .cert-bar-summary,
+html[data-theme="midnight"] .word-pop-main {
+  color: #F8FAFC !important;
+}
+
+html[data-theme="midnight"] .ai-ko,
+html[data-theme="midnight"] .check-ko,
+html[data-theme="midnight"] .check-reason,
+html[data-theme="midnight"] .diary-ko,
+html[data-theme="midnight"] .upgrade-card-ko,
+html[data-theme="midnight"] .mode-text small,
+html[data-theme="midnight"] .close-btn {
+  color: #94A3B8 !important;
 }

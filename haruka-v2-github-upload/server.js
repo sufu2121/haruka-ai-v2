@@ -1257,7 +1257,8 @@ const GOOGLE_NATIVE_VOICE_BY_QWEN = {
   'Andre': 'es-ES-Chirp3-HD-Fenrir',
   'es_camila': 'es-ES-Chirp3-HD-Zephyr',
   'es_alejandro': 'es-US-Chirp3-HD-Orus',
-  // Chinese fallback (8 Unique Chirp 3: HD Mandarin)
+  'es_mx_valeria': 'es-US-Chirp3-HD-Leda',
+  // Chinese (Mandarin + Taiwan cmn-TW)
   'Cherry': 'cmn-CN-Chirp3-HD-Aoede',
   'Jada': 'cmn-CN-Chirp3-HD-Kore',
   'Sunny': 'cmn-CN-Chirp3-HD-Leda',
@@ -1265,6 +1266,7 @@ const GOOGLE_NATIVE_VOICE_BY_QWEN = {
   'Marcus': 'cmn-CN-Chirp3-HD-Charon',
   'Dylan': 'cmn-CN-Chirp3-HD-Fenrir',
   'zh_suan': 'cmn-CN-Chirp3-HD-Zephyr',
+  'zh_tw_yucheng': 'cmn-TW-Wavenet-B',
   'Nofish': 'cmn-CN-Chirp3-HD-Orus'
 };
 
@@ -2698,12 +2700,12 @@ async function handleApi(req, res, parsedUrl) {
     });
   }
 
-  // Instant Mini Dictionary Lookup (Cached, ~0.4s, <90 output tokens!)
+  // Instant Mini Dictionary Lookup (Server LRU Cached + Flash-Lite First!)
   if (req.method === 'POST' && pathname === '/api/ai/word') {
     const rl = checkRateLimit(ip, 'word', 60, 60000);
     if (!rl.allowed) return sendJson(res, 429, { error: '단어 검색 요청이 너무 빠릅니다.' });
     const body = await readRequestBody(req, 32 * 1024);
-    const { apiKey, savedConfig } = resolveRequestApiKey(body);
+    const { apiKey } = resolveRequestApiKey(body);
     if (!apiKey) return sendJson(res, 400, { error: 'Gemini API 키가 필요합니다.' });
     const word = stripSingleLine(body.word || '', 60);
     const context = stripSingleLine(body.context || '', 240);
@@ -2720,9 +2722,14 @@ async function handleApi(req, res, parsedUrl) {
     }
     const lang = ['ja', 'en', 'ko', 'zh', 'es'].includes(body.lang) ? body.lang : 'ja';
     const uiLang = ['ko', 'ja', 'en', 'zh', 'es'].includes(body.uiLang) ? body.uiLang : 'ko';
+    const cacheKey = `${lang}:${uiLang}:${word.toLowerCase()}`;
+    if (!global.__HARUKA_WORD_CACHE) global.__HARUKA_WORD_CACHE = new Map();
+    const cached = global.__HARUKA_WORD_CACHE.get(cacheKey);
+    if (cached) {
+      return sendJson(res, 200, cached);
+    }
     const uiLangNames = { ko: 'Korean', ja: 'Japanese', en: 'English', zh: 'Simplified Chinese', es: 'Spanish' };
-    const preferred = resolveValidModel(body.model || savedConfig.model);
-    const modelChain = [preferred, ...FAST_MODELS].filter((m, idx, arr) => arr.indexOf(m) === idx);
+    const modelChain = FAST_MODELS.slice(0, 2);
 
     const wordSchema = {
       type: 'OBJECT',
@@ -2736,27 +2743,31 @@ async function handleApi(req, res, parsedUrl) {
     };
     const { parsedJson } = await callGeminiJsonWithFailover({
       models: modelChain,
-      systemInstruction: `You are a concise dictionary for ${uiLangNames[lang]} learners whose UI language is ${uiLangNames[uiLang]}.
-Return JSON ONLY for the word/phrase "${word}" (used in sentence: "${context}"):
-- reading: phonetic reading (Hiragana/Pinyin/IPA/Romanization)
-- meaning: crisp meaning in ${uiLangNames[uiLang]} (max 40 chars)
-- example: 1 very short natural ${uiLangNames[lang]} example sentence
-- exampleTr: translation of example in ${uiLangNames[uiLang]}`,
+      systemInstruction: `Fast dictionary (${uiLangNames[lang]}→${uiLangNames[uiLang]}). JSON only for "${word}":
+reading (Hiragana/Pinyin/IPA), meaning (<=30 chars in ${uiLangNames[uiLang]}), example (1 short ${uiLangNames[lang]} sentence), exampleTr (${uiLangNames[uiLang]}).`,
       contents: [{ role: 'user', parts: [{ text: word }] }],
       responseSchema: wordSchema,
-      temperature: 0.2,
-      maxOutputTokens: 140,
-      timeoutMs: 6000,
+      temperature: 0.15,
+      maxOutputTokens: 115,
+      timeoutMs: 4500,
       apiKey
     });
 
-    return sendJson(res, 200, {
+    const result = {
       word,
       reading: String(parsedJson?.reading || '').trim(),
       meaning: String(parsedJson?.meaning || '').trim(),
       example: String(parsedJson?.example || '').trim(),
       exampleTr: String(parsedJson?.exampleTr || '').trim()
-    });
+    };
+    if (result.meaning) {
+      if (global.__HARUKA_WORD_CACHE.size >= 1500) {
+        const oldest = global.__HARUKA_WORD_CACHE.keys().next().value;
+        global.__HARUKA_WORD_CACHE.delete(oldest);
+      }
+      global.__HARUKA_WORD_CACHE.set(cacheKey, result);
+    }
+    return sendJson(res, 200, result);
   }
 
   // App Store Guideline 1.2: Anonymous Content Moderation Report Endpoint
@@ -2924,21 +2935,25 @@ ${modeHint}
     });
   }
 
-  // 3-Level Native Sentence Upgrade (Grammar / Casual Native / Polite Business)
+  // 3-Level Native Sentence Upgrade (LRU Cached + Flash-Lite Ultra-Fast!)
   if (req.method === 'POST' && pathname === '/api/ai/upgrade') {
     const rl = checkRateLimit(ip, 'ai', 30, 60000);
     if (!rl.allowed) return sendJson(res, 429, { error: '요청이 너무 빠릅니다.' });
     const body = await readRequestBody(req, 64 * 1024);
-    const { apiKey, savedConfig } = resolveRequestApiKey(body);
+    const { apiKey } = resolveRequestApiKey(body);
     if (!apiKey) return sendJson(res, 400, { error: 'NO_API_KEY' });
     const sentence = stripControlChars(body.sentence || '', 400);
     if (!sentence) return sendJson(res, 400, { error: '문장이 비어 있습니다.' });
     const safetyHit = checkSafetyGuardrail(sentence);
     if (safetyHit) return sendJson(res, 400, { error: '안전 정책상 처리할 수 없는 표현입니다.' });
     const lang = ['ja', 'en', 'ko', 'zh', 'es'].includes(body.lang) ? body.lang : 'ja';
+    const upgKey = `${lang}:${sentence.toLowerCase()}`;
+    if (!global.__HARUKA_UPG_CACHE) global.__HARUKA_UPG_CACHE = new Map();
+    const hit = global.__HARUKA_UPG_CACHE.get(upgKey);
+    if (hit) return sendJson(res, 200, hit);
+
     const langNames = { ja: 'Japanese', en: 'English', ko: 'Korean', zh: 'Simplified Chinese', es: 'Spanish' };
-    const preferred = resolveValidModel(body.model || savedConfig.model);
-    const attempts = [preferred, ...FAST_MODELS].filter((m, i, a) => a.indexOf(m) === i).slice(0, 2);
+    const attempts = FAST_MODELS.slice(0, 2);
     const schema = {
       type: 'OBJECT',
       required: ['grammar', 'casual', 'polite'],
@@ -2951,102 +2966,74 @@ ${modeHint}
     };
     const { parsedJson } = await callGeminiJsonWithFailover({
       models: attempts,
-      systemInstruction: `Rewrite the learner's ${langNames[lang]} sentence into 3 natural native levels.
-1) grammar: Clean, accurate everyday correction in ${langNames[lang]} + Korean meaning.
-2) casual: Authentic close-friend / native slang version in ${langNames[lang]} + Korean nuance.
-3) polite: Refined polite / business version in ${langNames[lang]} + Korean nuance.
-4) tip: 1 concise Korean tip on what improved.`,
+      systemInstruction: `Rewrite in 3 concise ${langNames[lang]} levels + short Korean meaning:
+1) grammar (clean fix) 2) casual (friend slang) 3) polite (formal) + 1-line Korean tip.`,
       contents: [{ role: 'user', parts: [{ text: sentence }] }],
       responseSchema: schema,
-      temperature: 0.55,
-      maxOutputTokens: 320,
-      timeoutMs: 8000,
+      temperature: 0.4,
+      maxOutputTokens: 210,
+      timeoutMs: 5500,
       apiKey
     });
+    if (parsedJson?.grammar) {
+      if (global.__HARUKA_UPG_CACHE.size >= 1000) {
+        const oldest = global.__HARUKA_UPG_CACHE.keys().next().value;
+        global.__HARUKA_UPG_CACHE.delete(oldest);
+      }
+      global.__HARUKA_UPG_CACHE.set(upgKey, parsedJson);
+    }
     return sendJson(res, 200, parsedJson || {});
   }
 
-  // Daily Foreign-Language Diary Generator (3-line diary from today's chat)
+  // Foreign-Language Diary App (Write your own diary & get native polish + 1-line tip, OR summarize chat)
   if (req.method === 'POST' && pathname === '/api/ai/diary') {
     const rl = checkRateLimit(ip, 'ai', 15, 60000);
     if (!rl.allowed) return sendJson(res, 429, { error: '요청이 너무 빠릅니다.' });
     const body = await readRequestBody(req, 128 * 1024);
-    const { apiKey, savedConfig } = resolveRequestApiKey(body);
+    const { apiKey } = resolveRequestApiKey(body);
     if (!apiKey) return sendJson(res, 400, { error: 'NO_API_KEY' });
     const lang = ['ja', 'en', 'ko', 'zh', 'es'].includes(body.lang) ? body.lang : 'ja';
     const langNames = { ja: 'Japanese', en: 'English', ko: 'Korean', zh: 'Simplified Chinese', es: 'Spanish' };
+    const userEntry = stripControlChars(body.userEntry || '', 800);
     const lines = Array.isArray(body.messages)
-      ? body.messages.slice(-14).map((m) => `${m.role === 'user' ? 'Me' : 'Partner'}: ${stripControlChars(m.text || '', 180)}`).join('\n')
+      ? body.messages.slice(-12).map((m) => `${m.role === 'user' ? 'Me' : 'Partner'}: ${stripControlChars(m.text || '', 160)}`).join('\n')
       : '';
-    if (!lines) return sendJson(res, 400, { error: '오늘 나눈 대화가 아직 없어요. 1~2턴 먼저 대화해 보세요!' });
-    const safetyHit = checkSafetyGuardrail(lines);
-    if (safetyHit) return sendJson(res, 400, { error: '안전 정책상 생성할 수 없습니다.' });
-    const preferred = resolveValidModel(body.model || savedConfig.model);
-    const attempts = [preferred, ...FAST_MODELS].filter((m, i, a) => a.indexOf(m) === i).slice(0, 2);
+    const sourceText = userEntry || lines;
+    if (!sourceText) return sendJson(res, 400, { error: '일기 내용을 입력하거나 대화를 먼저 나눠 주세요!' });
+    if (checkSafetyGuardrail(sourceText)) return sendJson(res, 400, { error: '안전 정책상 처리할 수 없습니다.' });
+    const attempts = FAST_MODELS.slice(0, 2);
     const schema = {
       type: 'OBJECT',
-      required: ['title', 'diaryText', 'diaryKo', 'keyPhrase'],
+      required: ['title', 'diaryText', 'diaryKo', 'keyPhrase', 'tip'],
       properties: {
         title: { type: 'STRING' },
         diaryText: { type: 'STRING' },
         diaryKo: { type: 'STRING' },
-        keyPhrase: { type: 'STRING' }
+        keyPhrase: { type: 'STRING' },
+        tip: { type: 'STRING' }
       }
     };
-    const { parsedJson } = await callGeminiJsonWithFailover({
-      models: attempts,
-      systemInstruction: `Write a warm, aesthetic 3-sentence personal daily diary entry in ${langNames[lang]} based on the user's conversation today.
-- title: Short poetic title in Korean (e.g. "도쿄 카페에서 나눈 소소한 오후")
-- diaryText: 3 natural sentences in ${langNames[lang]} (first-person diary style)
+    const prompt = userEntry
+      ? `Polish the user's diary draft into a warm, authentic native ${langNames[lang]} diary entry (2-4 sentences).
+- title: Short poetic Korean title
+- diaryText: Natural native ${langNames[lang]} diary
 - diaryKo: Warm Korean translation
-- keyPhrase: 1 standout native expression from the diary with Korean meaning`,
-      contents: [{ role: 'user', parts: [{ text: lines }] }],
-      responseSchema: schema,
-      temperature: 0.7,
-      maxOutputTokens: 360,
-      timeoutMs: 9000,
-      apiKey
-    });
-    return sendJson(res, 200, parsedJson || {});
-  }
-
-  // Quote / Movie / Lyrics Paste → Instant Roleplay & 3 Key Expressions
-  if (req.method === 'POST' && pathname === '/api/ai/quote-roleplay') {
-    const rl = checkRateLimit(ip, 'ai', 20, 60000);
-    if (!rl.allowed) return sendJson(res, 429, { error: '요청이 너무 빠릅니다.' });
-    const body = await readRequestBody(req, 64 * 1024);
-    const { apiKey, savedConfig } = resolveRequestApiKey(body);
-    if (!apiKey) return sendJson(res, 400, { error: 'NO_API_KEY' });
-    const quote = stripControlChars(body.quote || '', 600);
-    if (!quote) return sendJson(res, 400, { error: '대사나 가사를 입력해 주세요.' });
-    const safetyHit = checkSafetyGuardrail(quote);
-    if (safetyHit) return sendJson(res, 400, { error: '안전 정책상 처리할 수 없는 내용입니다.' });
-    const lang = ['ja', 'en', 'ko', 'zh', 'es'].includes(body.lang) ? body.lang : 'ja';
-    const langNames = { ja: 'Japanese', en: 'English', ko: 'Korean', zh: 'Simplified Chinese', es: 'Spanish' };
-    const preferred = resolveValidModel(body.model || savedConfig.model);
-    const attempts = [preferred, ...FAST_MODELS].filter((m, i, a) => a.indexOf(m) === i).slice(0, 2);
-    const schema = {
-      type: 'OBJECT',
-      required: ['sceneTitle', 'openingJp', 'openingKo', 'expressions'],
-      properties: {
-        sceneTitle: { type: 'STRING' },
-        openingJp: { type: 'STRING' },
-        openingKo: { type: 'STRING' },
-        expressions: { type: 'ARRAY', items: { type: 'STRING' } }
-      }
-    };
+- keyPhrase: 1 standout native expression + Korean meaning
+- tip: 1 concise Korean coaching tip on what made it sound more native`
+      : `Write a warm 3-sentence personal daily diary entry in ${langNames[lang]} based on today's chat.
+- title: Short Korean title
+- diaryText: 3 natural ${langNames[lang]} diary sentences
+- diaryKo: Korean translation
+- keyPhrase: 1 standout expression + Korean meaning
+- tip: 1 short Korean encouragement`;
     const { parsedJson } = await callGeminiJsonWithFailover({
       models: attempts,
-      systemInstruction: `Turn the user's pasted movie/anime/song quote into an interactive ${langNames[lang]} speaking roleplay!
-- sceneTitle: Short Korean scene title
-- openingJp: 1-2 immersive in-character lines in ${langNames[lang]} inviting the user to respond
-- openingKo: Korean translation of openingJp
-- expressions: Exactly 3 useful expressions from the quote (format: "expression — Korean meaning")`,
-      contents: [{ role: 'user', parts: [{ text: quote }] }],
+      systemInstruction: prompt,
+      contents: [{ role: 'user', parts: [{ text: sourceText }] }],
       responseSchema: schema,
-      temperature: 0.7,
-      maxOutputTokens: 340,
-      timeoutMs: 9000,
+      temperature: 0.65,
+      maxOutputTokens: 320,
+      timeoutMs: 7500,
       apiKey
     });
     return sendJson(res, 200, parsedJson || {});

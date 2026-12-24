@@ -925,10 +925,39 @@
     $('#wordPopModal').classList.remove('hidden');
 
     if (wordLookupCache.has(cacheKey)) {
-      const cached = wordLookupCache.get(cacheKey);
-      applyWordLookupResult(cached, lang);
+      applyWordLookupResult(wordLookupCache.get(cacheKey), lang);
       return;
     }
+
+    // 0ms Instant LocalStorage + Offline 8,550-word Deck Lookup!
+    try {
+      const lsDict = JSON.parse(localStorage.getItem('haruka_v2_word_cache_v1') || '{}');
+      if (lsDict[cacheKey]) {
+        wordLookupCache.set(cacheKey, lsDict[cacheKey]);
+        applyWordLookupResult(lsDict[cacheKey], lang);
+        return;
+      }
+      const norm = cleanWord.toLowerCase();
+      const deck = (typeof vocabLoadedByLang !== 'undefined' && Array.isArray(vocabLoadedByLang[lang]))
+        ? vocabLoadedByLang[lang]
+        : (window.VOCAB_V2 && Array.isArray(window.VOCAB_V2[lang]) ? window.VOCAB_V2[lang] : []);
+      const localHit = deck.find((item) => {
+        const w = String(item.w || item.word || '').trim().toLowerCase();
+        return w === norm;
+      });
+      if (localHit) {
+        const localRes = {
+          word: cleanWord,
+          reading: localHit.r || localHit.reading || '',
+          meaning: localHit.m || localHit.meaning || '',
+          example: localHit.ex || localHit.example || '',
+          exampleTr: localHit.exKo || localHit.exampleTr || ''
+        };
+        wordLookupCache.set(cacheKey, localRes);
+        applyWordLookupResult(localRes, lang);
+        return;
+      }
+    } catch (_) {}
 
     try {
       const r = await fetch('/api/ai/word', {
@@ -947,6 +976,13 @@
       const d = await r.json();
       wordLookupCache.set(cacheKey, d);
       if (wordLookupCache.size > 200) wordLookupCache.delete(wordLookupCache.keys().next().value);
+      try {
+        const lsDict = JSON.parse(localStorage.getItem('haruka_v2_word_cache_v1') || '{}');
+        const keys = Object.keys(lsDict);
+        if (keys.length >= 250) delete lsDict[keys[0]];
+        lsDict[cacheKey] = d;
+        localStorage.setItem('haruka_v2_word_cache_v1', JSON.stringify(lsDict));
+      } catch (_) {}
       applyWordLookupResult(d, lang);
     } catch (_) {
       $('#wordPopReading').textContent = '';
@@ -2944,13 +2980,13 @@
       ? lastAi.suggestions
       : (msgs.length === 1 && !lastAi?.metaTag && Array.isArray(p.defaultOpening.suggestions) ? p.defaultOpening.suggestions : []);
 
-    if (!list.length && isSpecialMode) {
+    if (!list.length) {
       const fallbacks = {
-        en: ["Actually, I'd love to share my experience about that.", "To be honest, it was unforgettable for a few reasons.", "Let me give you a specific example from recently."],
-        ja: ['実は最近それについて面白い経験があったんです。', '正直に言うと、いくつか理由があります。', '具体的な例を挙げて説明してみますね。'],
-        zh: ['说实话，我最近正好有相关的经历。', '我觉得主要有两三个原因。', '让我举一个具体的例子吧。'],
-        es: ['La verdad es que tengo una experiencia muy interesante sobre eso.', 'Creo que hay dos razones principales.', 'Déjame darte un ejemplo concreto.'],
-        ko: ['솔직히 최근에 이와 관련된 재미있는 경험이 있었어요.', '가장 큰 이유는 두 가지 정도라고 생각해요.', '구체적인 예시를 하나 들어볼게요.']
+        en: ['Sounds great! Tell me more', 'Actually, I was busy lately', 'What about you?'],
+        ja: ['なるほど！もっと聞かせて', '実は最近ちょっと忙しくて', 'そっちはどう？'],
+        zh: ['真的吗？跟我多说说', '我最近其实有点忙', '你那边怎么样呀？'],
+        es: ['¡Qué bien! Cuéntame más', 'La verdad estuve ocupado', '¿Y tú qué tal?'],
+        ko: ['그렇구나! 좀 더 들려줘', '사실 요즘 좀 바빴어', '너는 요즘 어때?']
       };
       list = fallbacks[effectiveLang] || fallbacks.en;
     }
@@ -4397,20 +4433,20 @@
       });
     });
 
-    // UI Scale Widget (default 92% compact scale)
+    // UI Scale Widget (default 85% compact scale)
     const applyUiScale = (rawScale) => {
       const s = Number(rawScale);
-      const valid = [0.85, 0.92, 1].includes(s) ? s : 0.92;
+      const valid = [0.85, 0.92, 1].includes(s) ? s : 0.85;
       document.documentElement.style.setProperty('--ui-scale', String(valid));
-      try { localStorage.setItem('haruka_v2_ui_scale', String(valid)); } catch (_) {}
+      try { localStorage.setItem('haruka_v2_ui_scale_v2', String(valid)); } catch (_) {}
       const valEl = $('#uiScaleVal');
       if (valEl) valEl.textContent = `${Math.round(valid * 100)}%`;
       document.querySelectorAll('#uiScaleChips .silence-chip').forEach((btn) => {
         btn.classList.toggle('active', Math.abs(Number(btn.dataset.uiScale) - valid) < 0.01);
       });
     };
-    let savedUiScale = '0.92';
-    try { savedUiScale = localStorage.getItem('haruka_v2_ui_scale') || '0.92'; } catch (_) {}
+    let savedUiScale = '0.85';
+    try { savedUiScale = localStorage.getItem('haruka_v2_ui_scale_v2') || '0.85'; } catch (_) {}
     applyUiScale(savedUiScale);
     document.querySelectorAll('#uiScaleChips .silence-chip').forEach((btn) => {
       btn.addEventListener('click', () => applyUiScale(btn.dataset.uiScale));
@@ -5120,51 +5156,6 @@
       if (e.target.closest('.btn-open-settings')) { openSettings(); return; }
     });
 
-    // ---- PART B: Photo-Talk (Gemini Vision) ----
-    const btnPhoto = $('#btnPhotoTalk');
-    const photoInp = $('#photoTalkInput');
-    if (btnPhoto && photoInp) {
-      btnPhoto.addEventListener('click', () => {
-        window.HarukaUX?.haptic('light');
-        photoInp.click();
-      });
-      photoInp.addEventListener('change', () => {
-        const file = photoInp.files && photoInp.files[0];
-        photoInp.value = '';
-        if (!file) return;
-        const reader = new FileReader();
-        reader.onload = () => {
-          const img = new Image();
-          img.onload = () => {
-            const maxDim = 900;
-            let w = img.width;
-            let h = img.height;
-            if (w > maxDim || h > maxDim) {
-              const r = Math.min(maxDim / w, maxDim / h);
-              w = Math.round(w * r);
-              h = Math.round(h * r);
-            }
-            const cv = document.createElement('canvas');
-            cv.width = w;
-            cv.height = h;
-            cv.getContext('2d').drawImage(img, 0, 0, w, h);
-            const dataUrl = cv.toDataURL('image/jpeg', 0.78);
-            const caption = ($('#chatInput')?.value || '').trim();
-            executeChatTurn({
-              displayUserText: caption || '📸 사진 공유',
-              userMessage: caption || '이 사진에 대해 자연스럽게 반응하고 질문해 줘!',
-              imageBase64: dataUrl,
-              imageMimeType: 'image/jpeg',
-              photoUrl: dataUrl,
-              inputMethod: 'text'
-            });
-          };
-          img.src = reader.result;
-        };
-        reader.readAsDataURL(file);
-      });
-    }
-
     // ---- PART B: Full-Screen Native Call Mode ----
     let callTimerInt = null;
     let callSec = 0;
@@ -5229,58 +5220,138 @@
       });
     }
 
-    // ---- PART B: Daily Foreign-Language Diary & 9:16 Insta Card ----
+    // ---- PART B: Foreign-Language Diary App (Write + Native Polish + Archive + 9:16 Card) ----
+    const DIARY_STORE_KEY = 'haruka_v2_diary_entries';
     let lastDiaryData = null;
+    const loadDiaryEntries = () => {
+      try { return JSON.parse(localStorage.getItem(DIARY_STORE_KEY) || '[]'); } catch (_) { return []; }
+    };
+    const saveDiaryEntry = (entry) => {
+      const list = loadDiaryEntries();
+      list.unshift(entry);
+      try { localStorage.setItem(DIARY_STORE_KEY, JSON.stringify(list.slice(0, 60))); } catch (_) {}
+      renderDiaryArchive();
+    };
+    const renderDiaryArchive = () => {
+      const list = loadDiaryEntries();
+      const cntEl = $('#diaryArchiveCount');
+      const wrap = $('#diaryArchiveList');
+      if (cntEl) cntEl.textContent = String(list.length);
+      if (!wrap) return;
+      if (!list.length) {
+        wrap.innerHTML = '<div style="font-size:0.78rem;color:var(--ink-3);padding:6px 2px;">아직 저장된 일기가 없어요. 오늘 첫 외국어 일기를 써 보세요!</div>';
+        return;
+      }
+      wrap.innerHTML = list.map((item, idx) => `
+        <div class="diary-archive-item">
+          <div class="diary-archive-top">
+            <span>${escapeHtml(item.date || '')} · ${escapeHtml(String(item.lang || 'ja').toUpperCase())}</span>
+            <div style="display:flex;gap:6px;">
+              <button class="quiet-btn btn-speak" data-text="${escapeHtml(item.diaryText || '')}" type="button">🔊</button>
+              <button class="quiet-btn" data-del-diary="${idx}" type="button">✕</button>
+            </div>
+          </div>
+          <div class="diary-title" style="font-size:0.88rem;">${escapeHtml(item.title || '')}</div>
+          <div class="diary-text" style="font-size:0.84rem;">${escapeHtml(item.diaryText || '')}</div>
+          <div class="diary-ko" style="font-size:0.76rem;">${escapeHtml(item.diaryKo || '')}</div>
+        </div>
+      `).join('');
+    };
+    const showDiaryResult = (data, effectiveLang) => {
+      lastDiaryData = data;
+      $('#diaryPreviewCard')?.classList.remove('hidden');
+      $('#diaryTitle').textContent = data.title || '오늘의 외국어 일기';
+      $('#diaryText').textContent = data.diaryText || '';
+      $('#diaryKo').textContent = data.diaryKo || '';
+      const kp = $('#diaryKeyPhrase');
+      if (kp && data.keyPhrase) {
+        kp.textContent = `✨ 핵심 표현: ${data.keyPhrase}`;
+        kp.classList.remove('hidden');
+      }
+      const tipEl = $('#diaryTip');
+      if (tipEl && data.tip) {
+        tipEl.textContent = `💡 ${data.tip}`;
+        tipEl.classList.remove('hidden');
+      }
+      saveDiaryEntry({
+        date: new Date().toISOString().slice(0, 10),
+        lang: effectiveLang,
+        title: data.title || '오늘의 외국어 일기',
+        diaryText: data.diaryText || '',
+        diaryKo: data.diaryKo || ''
+      });
+    };
     if ($('#btnOpenDiary')) {
       $('#btnOpenDiary').addEventListener('click', () => {
         closeDrawer();
-        $('#diaryDate').textContent = `${new Date().toISOString().slice(0, 10)} · HARUKA V2`;
+        $('#diaryDate').textContent = `${new Date().toISOString().slice(0, 10)} · 내 외국어 일기장`;
+        renderDiaryArchive();
         $('#diaryModal')?.classList.remove('hidden');
       });
     }
     if ($('#btnCloseDiary')) $('#btnCloseDiary').addEventListener('click', () => $('#diaryModal')?.classList.add('hidden'));
-    if ($('#btnGenerateDiary')) {
-      $('#btnGenerateDiary').addEventListener('click', async () => {
-        const btn = $('#btnGenerateDiary');
-        const convKey = getActiveConversationKey();
-        const effectiveLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
-        const msgs = getMessages(convKey, effectiveLang)
-          .filter((m) => m.role === 'user' || m.role === 'ai')
-          .map((m) => ({ role: m.role, text: m.role === 'user' ? m.text : m.jp }));
-        if (msgs.length < 2) {
-          showToast('대화를 1~2턴 먼저 나눈 뒤 일기를 생성해 보세요!');
-          return;
-        }
-        btn.disabled = true;
-        btn.textContent = '✨ 일기 작성 중...';
-        try {
-          const resp = await fetch('/api/ai/diary', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ lang: effectiveLang, messages: msgs, apiKey: config.apiKey || '', model: config.model || '' })
-          });
-          const data = await resp.json();
-          if (!resp.ok || data.error) throw new Error(data.error || '생성 실패');
-          lastDiaryData = data;
-          $('#diaryTitle').textContent = data.title || '오늘의 회화 일기';
-          $('#diaryText').textContent = data.diaryText || '';
-          $('#diaryKo').textContent = data.diaryKo || '';
-          const kp = $('#diaryKeyPhrase');
-          if (kp && data.keyPhrase) {
-            kp.textContent = `✨ 오늘의 핵심 표현: ${data.keyPhrase}`;
-            kp.classList.remove('hidden');
-          }
-          $('#btnDownloadDiaryCard')?.classList.remove('hidden');
-          window.HarukaUX?.playSound('mission');
-          window.HarukaUX?.celebrate('confetti');
-        } catch (err) {
-          showToast(err.message || '일기 생성에 실패했어요.');
-        } finally {
-          btn.disabled = false;
-          btn.textContent = '✨ 오늘 일기 다시 쓰기';
+    if ($('#btnDiarySpeak')) {
+      $('#btnDiarySpeak').addEventListener('click', () => {
+        if (lastDiaryData?.diaryText) {
+          const effectiveLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
+          speak(lastDiaryData.diaryText, getActivePersonaObj(), effectiveLang);
         }
       });
     }
+    if ($('#diaryArchiveList')) {
+      $('#diaryArchiveList').addEventListener('click', (e) => {
+        const del = e.target.closest('[data-del-diary]');
+        if (!del) return;
+        const idx = Number(del.dataset.delDiary);
+        const list = loadDiaryEntries();
+        list.splice(idx, 1);
+        try { localStorage.setItem(DIARY_STORE_KEY, JSON.stringify(list)); } catch (_) {}
+        renderDiaryArchive();
+      });
+    }
+    const runDiaryRequest = async (fromChat = false) => {
+      const btn = fromChat ? $('#btnDiaryFromChat') : $('#btnGenerateDiary');
+      const effectiveLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
+      const userEntry = fromChat ? '' : ($('#diaryWriteInput')?.value || '').trim();
+      const convKey = getActiveConversationKey();
+      const msgs = fromChat
+        ? getMessages(convKey, effectiveLang)
+            .filter((m) => m.role === 'user' || m.role === 'ai')
+            .map((m) => ({ role: m.role, text: m.role === 'user' ? m.text : m.jp }))
+        : [];
+      if (!fromChat && !userEntry) {
+        showToast('오늘 있었던 일을 한 줄이라도 적어 보세요!');
+        return;
+      }
+      if (fromChat && msgs.length < 2) {
+        showToast('대화를 1~2턴 먼저 나눈 뒤 자동쓰기를 눌러 주세요!');
+        return;
+      }
+      const prevTxt = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '✍️ 다듬는 중...';
+      try {
+        const resp = await fetch('/api/ai/diary', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lang: effectiveLang, userEntry, messages: msgs, apiKey: config.apiKey || '' })
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.error) throw new Error(data.error || '생성 실패');
+        showDiaryResult(data, effectiveLang);
+        if (!fromChat && $('#diaryWriteInput')) $('#diaryWriteInput').value = '';
+        window.HarukaUX?.playSound('mission');
+        window.HarukaUX?.celebrate('confetti');
+      } catch (err) {
+        showToast(err.message || '일기 저장에 실패했어요.');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prevTxt;
+      }
+    };
+    if ($('#btnGenerateDiary')) $('#btnGenerateDiary').addEventListener('click', () => runDiaryRequest(false));
+    if ($('#btnDiaryFromChat')) $('#btnDiaryFromChat').addEventListener('click', () => runDiaryRequest(true));
+    if ($('#btnCloseUpgrade')) $('#btnCloseUpgrade').addEventListener('click', () => $('#upgradeModal')?.classList.add('hidden'));
     if ($('#btnDownloadDiaryCard')) {
       $('#btnDownloadDiaryCard').addEventListener('click', () => {
         if (!lastDiaryData) return;
@@ -5349,59 +5420,6 @@
         a.href = cv.toDataURL('image/png');
         a.click();
         showToast('📥 9:16 인스타 스토리 카드를 저장했어요!');
-      });
-    }
-
-    // ---- PART B: Quote / Lyrics Paste Roleplay ----
-    if ($('#btnOpenQuoteRoleplay')) {
-      $('#btnOpenQuoteRoleplay').addEventListener('click', () => {
-        closeDrawer();
-        $('#quoteModal')?.classList.remove('hidden');
-      });
-    }
-    if ($('#btnCloseQuote')) $('#btnCloseQuote').addEventListener('click', () => $('#quoteModal')?.classList.add('hidden'));
-    if ($('#btnCloseUpgrade')) $('#btnCloseUpgrade').addEventListener('click', () => $('#upgradeModal')?.classList.add('hidden'));
-    if ($('#btnStartQuoteRoleplay')) {
-      $('#btnStartQuoteRoleplay').addEventListener('click', async () => {
-        const quote = ($('#quoteInput')?.value || '').trim();
-        if (!quote) { showToast('대사나 가사를 먼저 붙여넣어 주세요!'); return; }
-        const btn = $('#btnStartQuoteRoleplay');
-        btn.disabled = true;
-        btn.textContent = '🎬 장면 생성 중...';
-        try {
-          const effectiveLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
-          const resp = await fetch('/api/ai/quote-roleplay', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ quote, lang: effectiveLang, apiKey: config.apiKey || '', model: config.model || '' })
-          });
-          const data = await resp.json();
-          if (!resp.ok || data.error) throw new Error(data.error || '생성 실패');
-          const convKey = getActiveConversationKey();
-          const exprText = Array.isArray(data.expressions) && data.expressions.length
-            ? `\n\n📌 핵심 표현:\n• ${data.expressions.join('\n• ')}`
-            : '';
-          state.conversations[convKey] = [{
-            role: 'ai',
-            jp: data.openingJp || quote,
-            reading: '',
-            ipa: '',
-            ko: `${data.openingKo || ''}${exprText}`,
-            metaTag: `🎬 ${data.sceneTitle || '대사 롤플레이'}`,
-            suggestions: []
-          }];
-          $('#quoteModal')?.classList.add('hidden');
-          $('#quoteInput').value = '';
-          await saveState();
-          renderMessages();
-          window.HarukaUX?.playSound('mission');
-          if (state.autoSpeak) speak(data.openingJp || quote, getActivePersonaObj(), effectiveLang);
-        } catch (err) {
-          showToast(err.message || '장면 생성에 실패했어요.');
-        } finally {
-          btn.disabled = false;
-          btn.textContent = '🎬 이 장면으로 롤플레이 시작';
-        }
       });
     }
     // Delegated image fallback (replaces inline onerror for cleaner CSP & DOM)
