@@ -3243,8 +3243,13 @@ newMemory: 1 short user fact in ${uiLangNames[uiLang]} or "".${memoryContext ? `
     const uiLang = ['ko', 'ja', 'en', 'zh', 'es'].includes(rawUiLang) ? rawUiLang : 'ko';
     const level = ['beginner', 'intermediate', 'native'].includes(body.level) ? body.level : 'intermediate';
     const includeSuggestions = body.includeSuggestions !== false;
-    const preferred = resolveValidModel(body.model || savedConfig.model);
-    const modelChain = [preferred, ...FAST_MODELS].filter((m, idx, arr) => arr.indexOf(m) === idx);
+    const coachCacheKey = `${lang}:${uiLang}:${mode}:${rawMsg.toLowerCase()}:${aiReplyJp.slice(0, 60).toLowerCase()}`;
+    if (!global.__HARUKA_COACH_CACHE) global.__HARUKA_COACH_CACHE = new Map();
+    const cachedCoach = global.__HARUKA_COACH_CACHE.get(coachCacheKey);
+    if (cachedCoach) {
+      return sendJson(res, 200, cachedCoach);
+    }
+    const modelChain = FAST_MODELS.slice(0, 2);
     const uiLangNames = { ko: 'Korean', ja: 'Japanese', en: 'English', zh: 'Simplified Chinese', es: 'Spanish' };
     const pRole = stripControlChars(body.persona?.role || 'Friend', 80);
 
@@ -3264,26 +3269,24 @@ newMemory: 1 short user fact in ${uiLangNames[uiLang]} or "".${memoryContext ? `
       coachReq.push('suggestions');
     }
 
-    const systemInstruction = `You are an expert ${uiLangNames[lang]} speaking coach (${mode === 'opic' ? 'strict ACTFL OPIc rater' : pRole}).
-Evaluate the user's utterance and return JSON ONLY:
-- check.status: "perfect", "natural", or "fix".
-- check.score10: 1.0 to 10.0 naturalness rating.
-- check.userKo: Meaning of user's utterance in ${uiLangNames[uiLang]}.
-- check.naturalJp: Most natural native ${uiLangNames[lang]} phrasing of what the user meant.
-- check.naturalReading: Easy phonetic reading of naturalJp.${needsIpa ? `\n- check.naturalIpa: ${lang === 'zh' ? 'Pinyin with tone marks' : 'Accurate IPA'}.` : ''}
-- check.naturalKo: Meaning of naturalJp in ${uiLangNames[uiLang]}.
-- check.fixPoints: 1-2 key edits (before -> after + concise note in ${uiLangNames[uiLang]}). Empty [] if perfect.
-- check.reasonKo: 1-2 crisp sentences in ${uiLangNames[uiLang]} explaining why.${includeSuggestions ? `\n- suggestions: 2-3 short natural ${uiLangNames[lang]} follow-up replies to the AI's reply.` : ''}`;
+    const systemInstruction = `Fast ${uiLangNames[lang]} coach (${mode === 'opic' ? 'OPIc' : pRole}). Return concise JSON:
+- check.status: "perfect"|"natural"|"fix", check.score10: 1.0-10.0
+- check.userKo: user meaning in ${uiLangNames[uiLang]}
+- check.naturalJp: best native ${uiLangNames[lang]} phrasing
+- check.naturalReading: phonetic reading${needsIpa ? `, check.naturalIpa: ${lang === 'zh' ? 'Pinyin' : 'IPA'}` : ''}
+- check.naturalKo: meaning in ${uiLangNames[uiLang]}
+- check.fixPoints: 0-2 edits (before->after+short note). [] if perfect
+- check.reasonKo: 1 crisp ${uiLangNames[uiLang]} sentence.${includeSuggestions ? ` suggestions: 2-3 short ${uiLangNames[lang]} follow-ups.` : ''}`;
 
-    const promptText = `User said: "${rawMsg}"${aiReplyJp ? `\nAI replied: "${aiReplyJp}"` : ''}`;
+    const promptText = `User: "${rawMsg}"${aiReplyJp ? `\nAI: "${aiReplyJp}"` : ''}`;
     const { parsedJson, modelUsed, tokenUsage } = await callGeminiJsonWithFailover({
       models: modelChain,
       systemInstruction,
       contents: [{ role: 'user', parts: [{ text: promptText }] }],
       responseSchema: { type: 'OBJECT', required: coachReq, properties: coachProps },
-      temperature: 0.4,
-      maxOutputTokens: 360,
-      timeoutMs: 8000,
+      temperature: 0.35,
+      maxOutputTokens: 240,
+      timeoutMs: 5500,
       apiKey
     });
 
@@ -3337,7 +3340,13 @@ Evaluate the user's utterance and return JSON ONLY:
       scenarioTag: tele.scenarioTag || mode
     });
 
-    return sendJson(res, 200, { check, suggestions, tokenUsage });
+    const coachResp = { check, suggestions, tokenUsage };
+    if (global.__HARUKA_COACH_CACHE.size >= 1000) {
+      const oldest = global.__HARUKA_COACH_CACHE.keys().next().value;
+      global.__HARUKA_COACH_CACHE.delete(oldest);
+    }
+    global.__HARUKA_COACH_CACHE.set(coachCacheKey, coachResp);
+    return sendJson(res, 200, coachResp);
   }
 
   if (req.method === 'POST' && pathname === '/api/ai/chat') {

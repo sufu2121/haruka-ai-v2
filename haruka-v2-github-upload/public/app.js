@@ -4533,6 +4533,12 @@
         setQuestOpen(!questWrap.classList.contains('expanded'));
       });
     }
+    if ($('#btnCollapseQuestIsland')) {
+      $('#btnCollapseQuestIsland').addEventListener('click', (e) => {
+        e.stopPropagation();
+        setQuestOpen(false);
+      });
+    }
     document.addEventListener('click', (e) => {
       if (questWrap && questWrap.classList.contains('expanded') && !questWrap.contains(e.target)) {
         setQuestOpen(false);
