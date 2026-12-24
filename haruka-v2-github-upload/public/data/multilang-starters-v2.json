@@ -1,0 +1,178 @@
+{
+  "topics": [
+    {
+      "id": "ml_t01", "category": "anime_movie", "level": "I", "tone": "C",
+      "zh": "累的时候，你有没有那种反复重温的电影或者动漫？",
+      "zh_ipa": "Lèi de shíhou, nǐ yǒu méiyǒu nà zhǒng fǎnfù chóngwēn de diànyǐng huòzhě dòngmàn?",
+      "es": "¿Tienes alguna película o anime reconfortante que siempre vuelves a ver cuando estás agotado?",
+      "es_ipa": "/ˈtjenes alˈɣuna peˈlikula o ˈanime rekomfoɾˈtante ke ˈsjempɾe ˈbwelβes a βeɾ/",
+      "ko": "피곤할 때 몇 번이고 다시 보게 되는 힐링 영화나 애니 있어?",
+      "ko_ipa": "Pigonhal ttae myeot beonigo dasi boge doeneun hilling yeonghwana aeni isseo?",
+      "tr": { "ko": "피곤할 때 몇 번이고 다시 보게 되는 영화나 애니 있어?", "ja": "疲れたときに何度も見返す映画やアニメある？", "en": "Do you have a comfort movie or anime you rewatch when tired?", "zh": "累的时候，你会反复重温哪部电影或动漫？", "es": "¿Tienes una película o anime reconfortante que vuelves a ver?" }
+    },
+    {
+      "id": "ml_t02", "category": "food_cafe", "level": "B", "tone": "C",
+      "zh": "你平时喝咖啡更喜欢冰美式还是拿铁？",
+      "zh_ipa": "Nǐ píngshí hē kāfēi gèng xǐhuan bīng měishì háishì nátiě?",
+      "es": "Cuando vas a una cafetería, ¿prefieres café solo con hielo o con leche?",
+      "es_ipa": "/ˈkwando βas a ˈuna kafeteˈɾia pɾeˈfjeɾes kaˈfe ˈsolo kon ˈʝelo/",
+      "ko": "카페 가면 보통 아이스 아메리카노 마셔, 아니면 라떼파야?",
+      "ko_ipa": "Kape gamyeon botong aiseu amerikano masyeo, animyeon lattepaya?",
+      "tr": { "ko": "평소 커피는 아메리카노파야, 라떼파야?", "ja": "普段コーヒーはアメリカーノ派？ラテ派？", "en": "Do you usually go for iced Americano or a latte?", "zh": "你平时喝美式还是拿铁？", "es": "¿Prefieres café americano o café con leche?" }
+    },
+    {
+      "id": "ml_t03", "category": "travel", "level": "I", "tone": "C",
+      "zh": "如果突然给你三天假期，你最想立刻飞去哪里玩？",
+      "zh_ipa": "Rúguǒ tūrán gěi nǐ sān tiān jiàqī, nǐ zuì xiǎng lìkè fēi qù nǎlǐ wán?",
+      "es": "Si de repente te dieran tres días libres, ¿a dónde te escaparías sin pensarlo?",
+      "es_ipa": "/si ðe reˈpente te ˈðjeɾan tɾes ˈðias ˈliβɾes a ˈðonde te eskapaˈɾias/",
+      "ko": "갑자기 3일 휴가가 생기면 당장 어디로 떠나고 싶어?",
+      "ko_ipa": "Gapjagi samil hyugaga saenggimyeon dangjang eodiro tteonago sipeo?",
+      "tr": { "ko": "갑자기 3일 휴가가 생기면 당장 어디로 떠나고 싶어?", "ja": "急に3連休ができたら今すぐどこへ飛んでいきたい？", "en": "If you suddenly got 3 days off, where would you fly right away?", "zh": "如果突然放三天假，你最想立刻飞去哪儿？", "es": "Si tuvieras 3 días libres de golpe, ¿a dónde viajarías?" }
+    },
+    {
+      "id": "ml_t04", "category": "work_study", "level": "I", "tone": "P",
+      "zh": "您平时工作或学习注意力不集中时，有什么恢复状态的小技巧吗？",
+      "zh_ipa": "Nín píngshí gōngzuò huò xuéxí zhùyìlì bù jízhōng shí, yǒu shénme huīfù zhuàngtài de xiǎo jìqiǎo ma?",
+      "es": "Cuando pierdes la concentración estudiando o trabajando, ¿qué truco usas para recuperarla?",
+      "es_ipa": "/ˈkwando ˈpjeɾðes la konθentɾaˈθjon estuˈðjando o tɾaβaˈxando/",
+      "ko": "공부나 일할 때 집중이 안 될 때 나만의 리프레시 방법이 있으신가요?",
+      "ko_ipa": "Gongbuna ilhal ttae jipjungi an doel ttae namanui ripeuresi bangbeobi isseusingayo?",
+      "tr": { "ko": "집중이 안 될 때 쓰는 나만의 리프레시 방법이 있나요?", "ja": "集中できないときのリフレッシュ方法はありますか？", "en": "What's your trick for resetting when you lose focus?", "zh": "注意力不集中时，你有什么恢复状态的方法？", "es": "¿Qué truco usas cuando pierdes la concentración?" }
+    },
+    {
+      "id": "ml_t05", "category": "business", "level": "N", "tone": "B",
+      "zh": "您觉得远程办公和去公司坐班，哪种方式团队效率更高？",
+      "zh_ipa": "Nín juéde yuǎnchéng bàngōng hé qù gōngsī zuòbān, nǎ zhǒng fāngshì tuánduì xiàolǜ gèng gāo?",
+      "es": "En su opinión, ¿el teletrabajo o la oficina presencial funciona mejor para la productividad del equipo?",
+      "es_ipa": "/en su opiˈnjon el teleˈtɾaβaxo o la ofiˈθina pɾesenˈθjal/",
+      "ko": "재택근무랑 사무실 출근 중에 팀 효율 면에서 어느 쪽이 더 낫다고 보시나요?",
+      "ko_ipa": "Jaetaekgeunmurang samusil chulgeun junge tim hyoyul myeoneseo eoneu jjogi deo natdago bosinayo?",
+      "tr": { "ko": "재택근무와 사무실 출근 중 어느 쪽이 팀 효율이 더 높다고 보시나요?", "ja": "リモートワークと出社、チームの効率はどちらが高いと思いますか？", "en": "Do you think remote work or in-office work drives higher team productivity?", "zh": "远程办公和坐班，哪种方式团队效率更高？", "es": "¿Cree que el teletrabajo o la oficina da mejor productividad?" }
+    },
+    {
+      "id": "ml_t06", "category": "daily_life", "level": "B", "tone": "C",
+      "zh": "周末你更喜欢出门逛街，还是在家躺着追剧？",
+      "zh_ipa": "Zhōumò nǐ gèng xǐhuan chūmén guàngjiē, háishì zài jiā tǎngzhe zhuījù?",
+      "es": "Los fines de semana, ¿eres más de salir por ahí o de quedarte en casa viendo series?",
+      "es_ipa": "/los ˈfines ðe seˈmana ˈeɾes mas ðe saˈliɾ poɾ aˈi/",
+      "ko": "주말에는 밖에 나가서 노는 편이야, 아니면 집에서 뒹굴거리는 집순이/집돌이야?",
+      "ko_ipa": "Jumareneun bakke nagaseo noneun pyeoniya, animyeon jibeseo dwinggulgeorineun jipsuniya?",
+      "tr": { "ko": "주말엔 밖에서 노는 파야, 집에서 쉬는 파야?", "ja": "週末は外に出かける派？家でゴロゴロする派？", "en": "On weekends, do you prefer going out or chilling at home?", "zh": "周末你喜欢出门逛街还是在家躺着？", "es": "Los fines de semana, ¿prefieres salir o quedarte en casa?" }
+    },
+    {
+      "id": "ml_t07", "category": "music", "level": "I", "tone": "C",
+      "zh": "你最近单曲循环最多的一首歌是什么？",
+      "zh_ipa": "Nǐ zuìjìn dānqǔ xúnhuán zuì duō de yī shǒu gē shì shénme?",
+      "es": "¿Cuál es la canción que no paras de escuchar en bucle últimamente?",
+      "es_ipa": "/kwal es la kanˈθjon ke no ˈpaɾas ðe eskuˈtʃaɾ en ˈbukle/",
+      "ko": "요즘 출퇴근하거나 걸을 때 무한 반복해서 듣는 노래 있어?",
+      "ko_ipa": "Yojeum chultoegeunhageona georeul ttae muhan banbokhaeseo deutneun norae isseo?",
+      "tr": { "ko": "요즘 무한 반복해서 듣는 노래가 뭐야?", "ja": "最近リピートしまくってる曲ってある？", "en": "What song have you been playing on repeat lately?", "zh": "你最近单曲循环最多的歌是什么？", "es": "¿Qué canción llevas escuchando en bucle últimamente?" }
+    },
+    {
+      "id": "ml_t08", "category": "tech_ai", "level": "N", "tone": "P",
+      "zh": "如果以后人人都有一个AI私人助手，你最想把哪件麻烦事交给它？",
+      "zh_ipa": "Rúguǒ yǐhòu rénrén dōu yǒu yī gè AI sīrén zhùshǒu, nǐ zuì xiǎng bǎ nǎ jiàn máfan shì jiāo gěi tā?",
+      "es": "Si todos tuviéramos un asistente de IA personal, ¿qué tarea pesada le delegarías primero?",
+      "es_ipa": "/si ˈtoðos tuˈβjeɾamos un asisˈtente ðe ˈia peɾsoˈnal/",
+      "ko": "나만의 AI 비서가 생긴다면 제일 먼저 어떤 귀찮은 일을 맡기고 싶으세요?",
+      "ko_ipa": "Namanui AI biseoga saenggindamyeon jeil meonjeo eotteon gwichaneun ireul matgigo sipeuseyo?",
+      "tr": { "ko": "나만의 AI 비서가 생긴다면 제일 먼저 어떤 귀찮은 일을 맡기고 싶어요?", "ja": "専属のAI秘書がいたら、真っ先にどんな面倒なことを任せたいですか？", "en": "If you had a personal AI assistant, what annoying task would you hand off first?", "zh": "如果有AI私人助手，你最想把哪件麻烦事交给它？", "es": "Si tuvieras un asistente de IA personal, ¿qué tarea le delegarías primero?" }
+    },
+    {
+      "id": "ml_t09", "category": "food_midnight", "level": "B", "tone": "C",
+      "zh": "半夜突然肚子饿的时候，你最忍不住想点什么外卖？",
+      "zh_ipa": "Bànyè tūrán dùzi è de shíhou, nǐ zuì rěn bu zhù xiǎng diǎn shénme wàimài?",
+      "es": "Cuando te entra hambre a medianoche, ¿qué antojo te cuesta más resistir?",
+      "es_ipa": "/ˈkwando te ˈentɾa ˈambɾe a meðjaˈnotʃe ke anˈtoxo te ˈkwesta mas/",
+      "ko": "밤늦게 배고플 때 도저히 못 참고 시켜 먹는 최애 야식이 뭐야?",
+      "ko_ipa": "Bamneutge baegopeul ttae dojeohi mot chamgo sikyeo meongneun choeae yasigi mwoya?",
+      "tr": { "ko": "밤늦게 배고플 때 못 참고 시키는 최애 야식이 뭐야?", "ja": "夜中にお腹すいたとき、つい食べちゃう夜食って何？", "en": "What's your ultimate late-night craving you can't resist?", "zh": "半夜肚子饿的时候，你最想点什么外卖？", "es": "¿Cuál es tu antojo nocturno irresistible?" }
+    },
+    {
+      "id": "ml_t10", "category": "culture_slang", "level": "I", "tone": "C",
+      "zh": "你平时喜欢早起开启一天，还是夜深人静时更有灵感？",
+      "zh_ipa": "Nǐ píngshí xǐhuan zǎoqǐ kāiqǐ yī tiān, háishì yèshēn rénjìng shí gèng yǒu línggǎn?",
+      "es": "¿Eres más persona madrugadora o te sientes más creativo por la noche?",
+      "es_ipa": "/ˈeɾes mas peɾˈsona maðɾuɣaˈðoɾa o te ˈsjentes mas kɾeaˈtiβo poɾ la ˈnotʃe/",
+      "ko": "너는 아침형 인간이야, 아니면 밤에 집중이 더 잘 되는 올빼미형이야?",
+      "ko_ipa": "Neoneun achimhyeong inganiya, animyeon bame jipjungi deo jal doeneun olppaemihyeongiya?",
+      "tr": { "ko": "아침형 인간이야, 밤에 집중 잘 되는 올빼미형이야?", "ja": "朝型人間？それとも夜の方が集中できる夜型？", "en": "Are you an early bird or a night owl?", "zh": "你是早起型还是夜猫子型？", "es": "¿Eres más madrugador o trasnochador?" }
+    }
+  ],
+  "crisis": [
+    {
+      "id": "ml_c01", "category": "restaurant_spill", "level": "B",
+      "zh": "哎呀，实在对不起！我一不小心把水洒到您桌子和衣服上了！",
+      "es": "¡Uy, lo siento muchísimo! Se me ha derramado el agua sobre la mesa y su chaqueta.",
+      "ko": "어머, 정말 죄송합니다! 제가 실수로 손님 테이블이랑 옷에 물을 쏟아 버렸어요!",
+      "mission": { "ko": "괜찮다고 안심시키며 휴지/타월을 요청하고 옷 세탁 여부를 침착하게 물어보세요.", "ja": "大丈夫と伝えつつタオルを頼み、服のケアについて落ち着いて確認しよう。", "en": "Stay calm, ask for napkins/towels, and politely ask about cleaning your jacket.", "zh": "冷静回应并请服务员拿纸巾，礼貌确认衣服清洗处理方式。", "es": "Mantén la calma, pide servilletas y pregunta amablemente por la limpieza." }
+    },
+    {
+      "id": "ml_c02", "category": "cafe_wrong_order", "level": "B",
+      "zh": "您好，这是您点的热拿铁！请慢用。",
+      "es": "Aquí tiene su café con leche caliente. ¡Que lo disfrute!",
+      "ko": "손님, 주문하신 따뜻한 카페라떼 나왔습니다!",
+      "mission": { "ko": "아이스 아메리카노(또는 원래 주문한 음료)를 시켰는데 잘못 나왔다고 정중하게 교환을 요청하세요.", "ja": "アイスを注文したのにホットが来たことを丁寧に伝えて交換してもらおう。", "en": "Politely explain that you ordered an iced drink instead and ask to swap it.", "zh": "礼貌说明你点的是冰饮而不是热饮，请店员帮忙更换。", "es": "Explica amablemente que pediste una bebida fría y pide cambiarla." }
+    },
+    {
+      "id": "ml_c03", "category": "hotel_booking", "level": "I",
+      "zh": "非常抱歉，系统里暂时查不到您的预订记录，请问您是用哪个名字订的？",
+      "es": "Lo siento mucho, pero no encuentro su reserva en el sistema. ¿A qué nombre la hizo?",
+      "ko": "죄송합니다만 시스템에서 예약 내역이 확인되지 않네요. 어떤 성함으로 예약하셨나요?",
+      "mission": { "ko": "예약 확인서(이메일)를 보여주며 2박 예약 날짜와 객실 타입을 명확히 설명하세요.", "ja": "予約確認メールを見せながら宿泊日程と部屋タイプをはっきり伝えよう。", "en": "Show your booking confirmation and clearly state your check-in dates and room type.", "zh": "出示预订确认邮件，清楚说明入住日期和房型。", "es": "Muestra tu confirmación y explica claramente tus fechas y tipo de habitación." }
+    },
+    {
+      "id": "ml_c04", "category": "airport_delay", "level": "I",
+      "zh": "各位旅客您好，由于天气原因，您乘坐的航班预计延误三个小时。",
+      "es": "Estimado pasajero, por mal tiempo su vuelo se retrasará aproximadamente tres horas.",
+      "ko": "손님, 기상 악화로 탑승하실 항공편이 약 3시간 지연될 예정입니다.",
+      "mission": { "ko": "환승 비행기를 놓칠 수도 있으니 대체 항공편이나 식사 바우처 지원이 가능한지 문의하세요.", "ja": "乗り継ぎに間に合うか確認し、振替便や食事クーポンの有無を聞こう。", "en": "Ask about your connecting flight, rebooking options, and whether a meal voucher is provided.", "zh": "询问是否影响转机，以及能否改签或领取餐券。", "es": "Pregunta por tu vuelo de conexión, opciones de cambio y vale de comida." }
+    },
+    {
+      "id": "ml_c05", "category": "job_interview", "level": "N",
+      "zh": "我看您简历上这段项目经验挺短的，能说说当时为什么这么快结束吗？",
+      "es": "Veo en su currículum que ese proyecto duró poco tiempo. ¿Por qué terminó tan pronto?",
+      "ko": "이력서를 보니 이 프로젝트 기간이 꽤 짧은데, 왜 이렇게 빨리 마무리된 건가요?",
+      "mission": { "ko": "당황하지 말고 단기간에 핵심 목표를 달성한 성과와 배운 점을 논리적으로 어필하세요.", "ja": "慌てず、短期間で達成した成果と学びを論理的にアピールしよう。", "en": "Stay composed and clearly explain the goals achieved and key lessons learned.", "zh": "沉着应对，逻辑清晰地说明短期内达成的成果和收获。", "es": "Responde con calma destacando los logros rápidos y lo aprendido." }
+    },
+    {
+      "id": "ml_c06", "category": "wrong_bill", "level": "I",
+      "zh": "您好，这是您的账单，一共是380元，请问现金还是扫码？",
+      "es": "Aquí tiene la cuenta, son 65 euros en total. ¿Paga con tarjeta o en efectivo?",
+      "ko": "손님, 계산서 나왔습니다. 총 8만 5천 원인데 카드로 결제하시나요?",
+      "mission": { "ko": "시키지 않은 음료/메뉴가 하나 더 찍혀 있다고 정중하게 지적하고 재계산을 요청하세요.", "ja": "頼んでいないメニューが入っていることを丁寧に伝えて再計算してもらおう。", "en": "Politely point out an extra item you didn't order and ask for a corrected bill.", "zh": "礼貌指出账单里多算了一道没点的菜，请服务员重新核对。", "es": "Señala amablemente un plato extra que no pediste y pide corregir la cuenta." }
+    }
+  ],
+  "tmi": [
+    {
+      "id": "ml_m01", "code": "cn", "country": "중국", "title": "식당 차(茶)로 그릇 헹구기 (광둥 문화)",
+      "zh": "你知道吗？在广东喝早茶时，大家都会先用热茶把碗筷烫一遍再吃，你觉得神奇吗？",
+      "es": "¿Sabías que en Cantón la gente enjuaga sus platos y palillos con té caliente antes de comer dim sum?",
+      "ko": "광둥 지역 딤섬 가게에서는 먹기 전에 뜨거운 차로 그릇이랑 젓가락을 먼저 헹궈 먹는 문화가 있대! 신기하지 않아?",
+      "tr": { "ko": "광둥에서는 먹기 전에 뜨거운 차로 그릇과 젓가락을 헹군대! 신기하지?", "ja": "広東では食べる前にお茶で器や箸を洗う文化があるんだって！面白いよね。", "en": "In Cantonese dim sum, people rinse their bowls and chopsticks with hot tea first!", "zh": "在广东喝早茶，大家会先用热茶烫碗筷，是不是很有意思？", "es": "En Cantón enjuagan los platos con té caliente antes de comer dim sum." }
+    },
+    {
+      "id": "ml_m02", "code": "eu", "country": "스페인", "title": "밤 9시에 먹는 저녁 & 소브레메사(Sobremesa)",
+      "zh": "在西班牙，大家通常晚上9点甚至10点才吃晚饭，吃完还会坐着聊很久，你能适应吗？",
+      "es": "En España mucha gente cena a las 9 o 10 de la noche y luego hace una larga sobremesa charlando. ¿A qué hora cenas tú?",
+      "ko": "스페인 사람들은 보통 밤 9~10시에 저녁을 먹고, 다 먹은 뒤에도 자리에서 한참 수다 떠는 '소브레메사' 문화가 있대!",
+      "tr": { "ko": "스페인은 밤 9~10시에 저녁을 먹고 한참 수다 떠는 문화가 있대!", "ja": "スペインでは夜9〜10時に夕食をとって食後に長くおしゃべりするんだよ！", "en": "In Spain, dinner often starts at 9–10 PM followed by a long chat called sobremesa!", "zh": "在西班牙大家通常晚上9点才吃晚饭，饭后还会聊很久天！", "es": "En España cenan a las 9–10 PM y disfrutan de una larga sobremesa." }
+    },
+    {
+      "id": "ml_m03", "code": "jp", "country": "한국·일본", "title": "한국 카페의 '얼죽아' & 노트북 문화",
+      "zh": "听说韩国人冬天零下十度也要喝冰美式，甚至还有专门的流行词，你也是冰美式派吗？",
+      "es": "Dicen que en Corea la gente bebe café americano helado incluso en pleno invierno bajo cero. ¿Tú también?",
+      "ko": "한국은 한겨울 영하 10도에도 '얼죽아(얼어 죽어도 아이스 아메리카노)'를 마시는 사람들이 진짜 많잖아! 너도 아이스파야?",
+      "tr": { "ko": "한국은 한겨울에도 '얼죽아'를 마시는 문화가 유명하잖아! 너도 아이스파야?", "ja": "韓国では真冬でもアイスアメリカーノを飲む『オルジュガ』文化があるんだって！", "en": "In Korea, people drink iced Americano even in freezing winter ('Eol-juk-a')!", "zh": "韩国人冬天零下也要喝冰美式，你也是冰美式派吗？", "es": "En Corea toman café americano helado incluso en pleno invierno." }
+    },
+    {
+      "id": "ml_m04", "code": "us", "country": "미국", "title": "식당 팁(Tip) 18~20% 문화",
+      "zh": "去美国餐厅吃饭，除了菜单价格还要加税和18%到20%的小费，第一次去会不会觉得有点复杂？",
+      "es": "En Estados Unidos, además del precio del menú hay que sumar impuestos y una propina del 18 al 20%. ¿Qué te parece?",
+      "ko": "미국 식당에서는 메뉴판 가격 외에 세금이랑 18~20% 팁을 따로 내야 하잖아. 처음 가면 좀 헷갈리지 않아?",
+      "tr": { "ko": "미국 식당은 세금 외에 18~20% 팁을 따로 내야 하잖아, 처음 가면 헷갈리지?", "ja": "アメリカのレストランは税金に加えて18〜20%のチップが必要なんだよね！", "en": "In US restaurants, you add tax plus an 18–20% tip on top of menu prices!", "zh": "美国餐厅除了税还要给18%~20%的小费，是不是有点复杂？", "es": "En EE.UU. hay que sumar impuestos y 18–20% de propina en restaurantes." }
+    }
+  ]
+}

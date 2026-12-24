@@ -1,0 +1,598 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#FFFFFF" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>はるか V2 · 로컬 베타</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%239D2A63'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-size='30' font-weight='700' fill='%23FFFFFF' font-family='sans-serif'%3Eは%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Higgsfield-Style Living Sakura Liquid Glass Ambient Stage (0KB GPU Accelerated) -->
+  <div class="liquid-bg-stage" aria-hidden="true">
+    <div class="liquid-orb orb-1"></div>
+    <div class="liquid-orb orb-2"></div>
+    <div class="liquid-orb orb-3"></div>
+  </div>
+
+  <div class="app">
+    <!-- Minimal Apple-style Top Bar -->
+    <header class="header">
+      <div class="header-inner">
+        <div class="header-left">
+          <button id="btnMenu" class="icon-btn menu-btn" type="button" aria-label="모드 메뉴" title="모드 메뉴">☰</button>
+          <button id="btnPartnerProfile" class="partner-header partner-btn" type="button" title="상대방 프로필 보기">
+            <span class="header-avatar" id="headerAvatar">🎧</span>
+            <div class="partner-meta">
+              <div class="header-name" id="headerName">렌 (レン)</div>
+              <div class="header-sub" id="headerSub">도쿄 친구 · 반말</div>
+            </div>
+          </button>
+        </div>
+        <div class="header-actions">
+          <div class="lang-switch" id="langSwitch" role="group" aria-label="대화 언어 선택">
+            <button class="lang-btn active" data-lang="ja" type="button">🇯🇵 <span class="lang-short">일</span><span class="lang-full">일</span></button>
+            <button class="lang-btn" data-lang="en" type="button">🇺🇸 <span class="lang-short">영</span><span class="lang-full">영</span></button>
+            <button class="lang-btn" data-lang="zh" type="button">🇨🇳 <span class="lang-short">중</span><span class="lang-full">중</span></button>
+            <button class="lang-btn" data-lang="es" type="button">🇪🇸 <span class="lang-short">스</span><span class="lang-full">스</span></button>
+            <button class="lang-btn" data-lang="ko" type="button">🇰🇷 <span class="lang-short">한</span><span class="lang-full">한</span></button>
+          </div>
+          <button id="btnReset" class="icon-btn" type="button" title="새 대화">↺</button>
+          <button id="btnSettings" class="icon-btn" type="button" title="설정">
+            ⚙️<span id="apiDot" class="api-dot"></span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- V2 Today's Vocabulary Mission Strip (Matches Figma Screen 02) -->
+    <div class="mission-strip-wrap">
+      <div class="mission-strip" id="vocabMissionBar">
+        <button class="mission-title-btn" id="btnOpenVocabFromBar" type="button">🎯 단어 미션 <strong id="missionProgress">0/3</strong></button>
+        <div class="mission-words" id="missionWordsList"></div>
+      </div>
+    </div>
+
+    <!-- Single-Column Gemini-style Chat Stream -->
+    <main class="chat-scroll" id="chatScroll">
+      <div class="chat-column" id="chatMessages"></div>
+    </main>
+
+    <!-- Bottom Dock: Compact Topic Chips + 6 Persona Pills + Gemini Floating Input -->
+    <footer class="bottom-dock">
+      <div class="dock-inner">
+        <div class="topic-chips hidden" id="topicChips" aria-label="추천 대화 주제"></div>
+        <div class="persona-bar" id="personaBar" role="tablist" aria-label="대화 상대 선택"></div>
+
+        <form id="chatForm" class="input-pill">
+          <input
+            id="chatInput"
+            type="text"
+            class="chat-input"
+            maxlength="1000"
+            placeholder="일본어로 편하게 말해 보세요..."
+            autocomplete="off"
+          />
+          <div class="input-actions">
+            <div class="mic-group">
+              <button id="btnMicStart" class="mic-btn" type="button" title="말하기 시작">시작</button>
+              <button id="btnMicStop" class="mic-btn stop" type="button" title="말하기 끝" disabled>끝</button>
+            </div>
+            <button id="btnSend" class="send-circle" type="submit" aria-label="전송">↑</button>
+          </div>
+        </form>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Left Slide-In Mode Drawer -->
+  <div id="modeDrawer" class="drawer-backdrop hidden" role="dialog" aria-modal="true" aria-label="학습 모드 선택">
+    <nav class="drawer-panel">
+      <div class="drawer-head">
+        <div>
+          <div class="drawer-brand">SIWOL · MODE</div>
+          <div class="drawer-title">대화 모드</div>
+        </div>
+        <button id="btnCloseDrawer" class="close-btn" type="button" aria-label="닫기">✕</button>
+      </div>
+
+      <div class="drawer-body">
+        <div class="streak-card" id="streakCard">
+          <div class="streak-ring-wrap">
+            <svg class="streak-ring" viewBox="0 0 40 40" aria-hidden="true">
+              <circle class="streak-track" cx="20" cy="20" r="16"></circle>
+              <circle class="streak-fill" id="streakRingFill" cx="20" cy="20" r="16"></circle>
+            </svg>
+            <span class="streak-fire">🔥</span>
+          </div>
+          <div class="streak-info">
+            <div class="streak-main" id="streakMain">0일 연속 학습</div>
+            <div class="streak-sub" id="streakSub">오늘 0 / 10턴 · 이번 주 0분</div>
+          </div>
+        </div>
+
+        <div class="quota-card" id="quotaCard">
+          <div class="quota-head">
+            <span class="quota-title">API 사용량 한도</span>
+            <span class="quota-pill">FREE</span>
+          </div>
+
+          <div class="quota-block">
+            <div class="quota-row">
+              <span>오늘 사용량</span>
+              <strong id="quotaDayPct">0.000% 사용됨</strong>
+            </div>
+            <div class="quota-track"><div class="quota-bar" id="quotaDayBar"></div></div>
+            <div class="quota-sub" id="quotaDaySub">100.000% 남음 · 자정 초기화</div>
+          </div>
+
+          <div class="quota-block">
+            <div class="quota-row">
+              <span>월간 한도</span>
+              <strong id="quotaMonthPct">0.000% 사용됨</strong>
+            </div>
+            <div class="quota-track"><div class="quota-bar month" id="quotaMonthBar"></div></div>
+            <div class="quota-sub" id="quotaMonthSub">100.000% 남음 · 다음 달 1일 초기화</div>
+          </div>
+        </div>
+
+        <button class="mode-item" id="btnOpenVocab" type="button">
+          <span class="mode-icon">📚</span>
+          <span class="mode-text">
+            <strong>단어장 & 망각곡선 복습</strong>
+            <small>5개국어 필수 단어 암기 후 대화 미션으로 연결해요</small>
+          </span>
+        </button>
+
+        <button class="mode-item" id="btnOpenReport" type="button">
+          <span class="mode-icon">📈</span>
+          <span class="mode-text">
+            <strong>성장 리포트 (10점제 추세선)</strong>
+            <small>내 자연스러움 점수 변화와 공유 카드를 확인해요</small>
+          </span>
+        </button>
+
+        <button class="mode-item" id="btnOpenMemory" type="button">
+          <span class="mode-icon">🧠</span>
+          <span class="mode-text">
+            <strong>AI가 기억하는 나 <span class="phrase-count-badge" id="memoryCountBadge">0</span></strong>
+            <small>AI 친구가 기억 중인 내 취향과 일상 에피소드</small>
+          </span>
+        </button>
+
+        <button class="mode-item" id="btnOpenPhrases" type="button">
+          <span class="mode-icon">⭐</span>
+          <span class="mode-text">
+            <strong>내 표현장 <span class="phrase-count-badge" id="phraseCountBadge">0</span></strong>
+            <small>별표(☆)로 저장한 예문·표현을 모아 복습해요</small>
+          </span>
+        </button>
+
+        <div class="drawer-quick-row">
+          <button class="drawer-mini-btn" id="btnOpenOnboarding" type="button">🎨 취향 온보딩</button>
+          <button class="drawer-mini-btn" id="btnOpenPlan" type="button">💎 50% 챌린지</button>
+        </div>
+
+        <hr class="drawer-divider" />
+
+        <button class="mode-item active" data-mode-action="free" type="button">
+          <span class="mode-icon">💬</span>
+          <span class="mode-text">
+            <strong>자유 대화 (기본)</strong>
+            <small>내가 먼저 원하는 주제를 편하게 말해요</small>
+          </span>
+        </button>
+
+        <div class="mode-group">
+          <button class="mode-item" data-mode-action="opic_coach" type="button">
+            <span class="mode-icon">🎯</span>
+            <span class="mode-text">
+              <strong>OPIc 엄격 코칭 모드</strong>
+              <small>채점관 Emma가 IM~AL 기준으로 엄격하게 교정해요</small>
+            </span>
+          </button>
+          <div class="mode-sub-box">
+            <div class="grade-chips" id="opicGradeChips" role="group" aria-label="OPIc 목표 등급">
+              <button class="grade-chip active" data-grade="ALL" type="button">전체</button>
+              <button class="grade-chip" data-grade="IM" type="button">IM</button>
+              <button class="grade-chip" data-grade="IH" type="button">IH</button>
+              <button class="grade-chip" data-grade="AL" type="button">AL</button>
+            </div>
+            <button class="mode-sub-btn" data-mode-action="opic_random" type="button">
+              🎲 OPIc 기출 랜덤 출제
+            </button>
+          </div>
+        </div>
+
+        <button class="mode-item" data-mode-action="crisis" type="button">
+          <span class="mode-icon">⚡</span>
+          <span class="mode-text">
+            <strong>돌발상황 모드</strong>
+            <small>32종 실제 돌발상황에 일본어·영어로 대처해요</small>
+          </span>
+        </button>
+
+        <div class="mode-group">
+          <button class="mode-item" data-mode-action="tmi" type="button">
+            <span class="mode-icon">🌍</span>
+            <span class="mode-text">
+              <strong>세계 문화 TMI 모드</strong>
+              <small>나라별 신기한 현지 문화 TMI로 재밌게 수다 떨어요</small>
+            </span>
+          </button>
+          <div class="mode-sub-box">
+            <div class="grade-chips" id="tmiRegionChips" role="group" aria-label="문화 TMI 국가 선택">
+              <button class="grade-chip active" data-region="ALL" type="button">전체</button>
+              <button class="grade-chip" data-region="jp" type="button">🇯🇵</button>
+              <button class="grade-chip" data-region="us" type="button">🇺🇸</button>
+              <button class="grade-chip" data-region="eu" type="button">🇪🇺</button>
+              <button class="grade-chip" data-region="au" type="button">🇦🇺</button>
+              <button class="grade-chip" data-region="cn" type="button">🇨🇳</button>
+            </div>
+            <button class="mode-sub-btn" data-mode-action="tmi" type="button">
+              🎲 세계 문화 TMI 대화 시작
+            </button>
+          </div>
+        </div>
+      </div>
+    </nav>
+  </div>
+
+  <!-- LinkedIn-Style Liquid Glass Partner Profile Modal -->
+  <div id="profileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="대화 상대 프로필">
+    <div class="modal-card profile-card">
+      <div class="profile-banner">
+        <button id="btnCloseProfile" class="profile-close" type="button" aria-label="닫기">✕</button>
+      </div>
+      <div class="profile-body">
+        <div class="profile-avatar-wrap" id="profileAvatar"></div>
+        <h2 class="profile-name" id="profileName">렌 (レン)</h2>
+        <div class="profile-role" id="profileRole">도쿄 동네 친구 · 반말</div>
+        <div class="profile-badges" id="profileBadges"></div>
+
+        <div class="profile-section">
+          <div class="profile-label">소개</div>
+          <p class="profile-desc" id="profilePrompt"></p>
+        </div>
+
+        <div class="profile-section">
+          <div class="profile-label">말투 · 스타일</div>
+          <p class="profile-desc" id="profileStyle"></p>
+        </div>
+
+        <button id="btnProfileVoice" class="primary-btn profile-voice-btn" type="button">목소리 미리듣기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Saved Phrases Modal (내 표현장) -->
+  <div id="phrasesModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="내 표현장">
+    <div class="modal-card phrases-card">
+      <div class="modal-head">
+        <h2>⭐ 내 표현장</h2>
+        <button id="btnClosePhrases" class="close-btn" type="button" aria-label="닫기">✕</button>
+      </div>
+      <div class="phrases-filter" id="phrasesFilter" role="group" aria-label="언어 필터">
+        <button class="grade-chip active" data-plang="ALL" type="button">전체</button>
+        <button class="grade-chip" data-plang="ja" type="button">🇯🇵 일본어</button>
+        <button class="grade-chip" data-plang="en" type="button">🇺🇸 영어</button>
+      </div>
+      <div class="modal-body phrases-list" id="phrasesList"></div>
+      <div class="modal-foot phrases-foot">
+        <button id="btnExportPhrases" class="quiet-btn" type="button">📥 CSV 내보내기</button>
+        <button id="btnDonePhrases" class="primary-btn" type="button">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Clean Apple Settings Sheet -->
+  <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>설정</h2>
+        <button id="btnCloseSettings" class="close-btn" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="siwol-brand">SIWOL</div>
+
+        <div class="field">
+          <div class="field-label-row">
+            <label for="inputApiKey">Gemini API 키</label>
+            <a class="apikey-link" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">
+              🔑 무료 키 발급받기 ↗
+            </a>
+          </div>
+          <input id="inputApiKey" type="password" placeholder="AIza... (Google AI Studio에서 복사해 붙여넣기)" autocomplete="off" />
+          <small>내 브라우저에만 저장되며, 서버 혼잡 시 4개 고속 모델로 자동 우회합니다.</small>
+        </div>
+
+        <hr class="settings-divider" />
+
+        <div class="field">
+          <label for="selectUiLang" id="lblUiLang">앱 표시 언어 (UX Language)</label>
+          <select id="selectUiLang">
+            <option value="auto">자동 (기기 언어 감지 / Auto)</option>
+            <option value="ko">🇰🇷 한국어 (Korean)</option>
+            <option value="ja">🇯🇵 日本語 (Japanese)</option>
+            <option value="en">🇺🇸 English</option>
+            <option value="zh">🇨🇳 简体中文 (Chinese)</option>
+            <option value="es">🇪🇸 Español (Spanish)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="selectLevel" id="lblLevel">대화 난이도 (5개국어 공통)</label>
+          <select id="selectLevel">
+            <option value="beginner">입문 (JLPT N5 / 기초 영어 · 짧고 쉽게)</option>
+            <option value="intermediate" selected>일상 (JLPT N3 / 중급 회화 · 추천)</option>
+            <option value="native">원어민 (JLPT N1 / 네이티브 · 구어체)</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="rangeSpeed">말하기 속도 <strong id="speedVal">1.15x</strong></label>
+          <input id="rangeSpeed" type="range" min="0.8" max="1.6" step="0.05" value="1.15" />
+        </div>
+
+        <hr class="settings-divider" />
+
+        <div class="settings-switch-group">
+          <label class="switch-row">
+            <span>AI 대답 자동으로 읽어주기</span>
+            <input type="checkbox" class="ios-switch" id="toggleAutoSpeak" checked />
+          </label>
+
+          <label class="switch-row">
+            <span>블라인드 리스닝 모드 (탭해서 글자 보기)</span>
+            <input type="checkbox" class="ios-switch" id="toggleBlindListening" />
+          </label>
+
+          <label class="switch-row">
+            <span>핸즈프리 연속 대화 모드 (통화처럼 자동)</span>
+            <input type="checkbox" class="ios-switch" id="toggleHandsFree" />
+          </label>
+
+          <div id="handsFreeDelayRow" class="silence-delay-row hidden">
+            <span class="silence-label">침묵 후 자동 전송 시간</span>
+            <div class="silence-chips" id="silenceSecChips" role="group" aria-label="침묵 감지 시간">
+              <button class="silence-chip" data-sec="2" type="button">2초</button>
+              <button class="silence-chip active" data-sec="3" type="button">3초</button>
+              <button class="silence-chip" data-sec="4" type="button">4초</button>
+              <button class="silence-chip" data-sec="5" type="button">5초</button>
+            </div>
+          </div>
+
+          <label class="switch-row">
+            <span>말하기 끝나면 바로 전송</span>
+            <input type="checkbox" class="ios-switch" id="toggleVoiceAutoSend" checked />
+          </label>
+
+          <label class="switch-row">
+            <span>AI 정밀 음성인식 (느림 · 억양 보정용)</span>
+            <input type="checkbox" class="ios-switch" id="toggleAiVoice" />
+          </label>
+
+          <label class="switch-row">
+            <span>히라가나 · 발음 읽기 함께 보기</span>
+            <input type="checkbox" class="ios-switch" id="toggleReading" checked />
+          </label>
+
+          <label class="switch-row">
+            <span>대화 주제 추천 칩 작게 보기</span>
+            <input type="checkbox" class="ios-switch" id="toggleTopicChips" checked />
+          </label>
+
+          <label class="switch-row">
+            <span>한국어 해석 함께 보기</span>
+            <input type="checkbox" class="ios-switch" id="toggleMeaning" checked />
+          </label>
+
+          <div id="voicevoxSection">
+            <label class="switch-row">
+              <span>VOICEVOX 로컬 음성 우선 사용</span>
+              <input type="checkbox" class="ios-switch" id="toggleVoicevox" checked />
+            </label>
+            <div id="vvStatus" class="vv-note"></div>
+          </div>
+        </div>
+
+        <hr class="settings-divider" />
+
+        <div class="field">
+          <label for="selectModel">우선 사용 모델</label>
+          <select id="selectModel">
+            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (추천 · 초고속 0.5초)</option>
+            <option value="gemini-3.6-flash">Gemini 3.6 Flash (고성능 · 2초)</option>
+            <option value="gemini-3.5-flash">Gemini 3.5 Flash (균형 · 2.4초)</option>
+            <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite (경량 · 1초)</option>
+          </select>
+        </div>
+
+        <div class="settings-footer-link">
+          <button id="btnAdminStats" class="stats-link" type="button">🔒 관리자 통계 보기 (PIN)</button>
+          <div id="adminPinRow" class="admin-pin-row hidden">
+            <input id="inputAdminPin" type="password" inputmode="numeric" maxlength="4" placeholder="비밀번호 4자리" autocomplete="off" />
+            <button id="btnConfirmAdminPin" class="primary-btn small" type="button">열기</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button id="btnSaveSettings" class="primary-btn" type="button">저장</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- V2 Screen 01: Spotify-Style Preference Onboarding Modal -->
+  <div id="onboardingModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="취향 온보딩">
+    <div class="modal-card v2-sheet onboarding-sheet">
+      <div class="v2-sheet-top">
+        <span class="v2-pill rose">1 / 3 단계</span>
+        <span class="v2-pill">KR → JP · EN · ZH · ES</span>
+      </div>
+      <h2 class="onb-title">어떤 주제로<br/>수다 떨까요?</h2>
+      <p class="onb-sub">선택한 취향은 AI 친구가 오래 기억해서 먼저 말을 걸어요.</p>
+      <div class="bubble-grid" id="onboardingBubbles"></div>
+      <div class="onb-foot">
+        <button id="btnFinishOnboarding" class="primary-btn full" type="button">시작하기 (3개 선택됨) →</button>
+        <button id="btnSkipOnboarding" class="quiet-btn" type="button">나중에 설정하기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- V2 Screen 03: Vocabulary Book & SM-2 Review Modal -->
+  <div id="vocabModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="단어장 및 복습">
+    <div class="modal-card v2-sheet">
+      <div class="modal-head">
+        <h2>📚 단어장 · 복습</h2>
+        <button id="btnCloseVocab" class="close-btn" type="button">✕</button>
+      </div>
+      <div class="modal-body v2-body">
+        <div class="vocab-top-row">
+          <span class="v2-pill rose" id="vocabDeckBadge">JLPT N3</span>
+          <span class="v2-pill" id="vocabCounter">1 / 5</span>
+        </div>
+        <div class="vocab-flashcard" id="vocabFlashcard">
+          <div class="vocab-word" id="vocabWord">せっかく</div>
+          <div class="vocab-reading" id="vocabReading">셋카쿠 · 모처럼, 기껏</div>
+          <div class="vocab-ex-box">
+            <div class="vocab-ex-main" id="vocabExMain"></div>
+            <div class="vocab-ex-ko" id="vocabExKo"></div>
+          </div>
+          <div class="vocab-audio-row">
+            <button class="v2-pill rose clickable" id="btnVocabSpeak" type="button">🔊 원어민 발음</button>
+            <button class="v2-pill clickable" id="btnVocabSlow" type="button">🐢 0.75x 느리게</button>
+          </div>
+        </div>
+        <div class="sm2-row">
+          <button class="sm2-btn" data-sm2="again" type="button">다시 (10분)</button>
+          <button class="sm2-btn rose" data-sm2="good" type="button">애매 (1일)</button>
+          <button class="sm2-btn green" data-sm2="easy" type="button">완벽 ✓ (7일)</button>
+        </div>
+        <div class="vocab-bridge-card">
+          <div class="bridge-title">💬 외운 단어 바로 입으로 써먹기</div>
+          <div class="bridge-desc" id="vocabBridgeDesc">오늘의 단어 3개를 대화 미션으로 들고 바로 수다를 떨어보세요.</div>
+          <button id="btnStartVocabMission" class="primary-btn full" type="button">이 3단어로 AI 대화 시작 →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- V2 Screen 04: Growth Report & 10-Grade Trendline Modal -->
+  <div id="reportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="성장 리포트">
+    <div class="modal-card v2-sheet">
+      <div class="modal-head">
+        <h2>📈 성장 리포트</h2>
+        <button id="btnCloseReport" class="close-btn" type="button">✕</button>
+      </div>
+      <div class="modal-body v2-body">
+        <div class="report-kpis">
+          <div class="report-kpi rose">
+            <span>평균 자연스러움</span>
+            <strong id="reportAvgScore">8.4 / 10</strong>
+            <small id="reportDelta">+1.2점 상승</small>
+          </div>
+          <div class="report-kpi">
+            <span>연속 출석</span>
+            <strong id="reportStreak">0일 연속</strong>
+            <small id="reportWeekTime">이번 주 0분</small>
+          </div>
+        </div>
+        <div class="trend-card">
+          <div class="trend-head">
+            <strong>10등급 발화 추세선</strong>
+            <span class="v2-rose-txt">목표 9.0</span>
+          </div>
+          <div class="trend-svg-wrap" id="trendSvgWrap"></div>
+        </div>
+        <div class="share-preview-card">
+          <span class="v2-rose-txt small-b">오늘 건진 원어민 표현 BEST</span>
+          <div class="share-jp" id="reportBestJp">せっかく行くなら美味しいもん食べたい！</div>
+          <div class="share-ko" id="reportBestKo">모처럼 가는데 맛있는 거 먹고 싶어!</div>
+          <button id="btnShareReport" class="primary-btn full" type="button">오늘의 리포트 카드 복사하기</button>
+        </div>
+        <div class="magi-banner">
+          <div>
+            <div class="v2-rose-txt small-b">✈️ Magi Flight 연동 (예정)</div>
+            <div class="magi-sub">여행지 항공권 & 현지 생존 회화 바로 연결 →</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- V2 Screen 05: Subscription & 50% Challenge Payback Sheet -->
+  <div id="planModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="구독 요금제">
+    <div class="modal-card v2-sheet">
+      <div class="modal-head">
+        <h2>💎 SIWOL · HARUKA V2</h2>
+        <button id="btnClosePlan" class="close-btn" type="button">✕</button>
+      </div>
+      <div class="modal-body v2-body">
+        <div class="plan-hero">커피 한 잔 값으로<br/>매일 원어민 수다</div>
+        <div class="plan-free-row">
+          <span>무료 플랜 · 단어장 무제한 + 매일 10턴</span>
+          <strong>0원</strong>
+        </div>
+        <div class="plan-card rose">
+          <div class="plan-card-top">
+            <strong>베이직 챌린지</strong>
+            <span class="v2-pill dark">BEST · 50% 페이백</span>
+          </div>
+          <div class="plan-price-row">
+            <strong>월 4,400원</strong>
+            <span class="v2-rose-txt">→ 완주 시 다음 달 2,200원!</span>
+          </div>
+          <ul class="plan-list">
+            <li>매일 5턴 이상 대화 완주 시 다음 달 50% 자동 할인</li>
+            <li>하루 50턴 / 월 600턴 · 5개국어 전체 개방</li>
+            <li>장기 기억 AI 친구 + 10점제 성장 추세선</li>
+          </ul>
+        </div>
+        <div class="plan-card">
+          <div class="plan-card-top">
+            <strong>프로 무제한급</strong>
+            <strong>월 6,600원</strong>
+          </div>
+          <ul class="plan-list">
+            <li>하루 200턴 / 월 3,000턴 · 초고속 우선 응답</li>
+            <li>OPIc · HSKK · TOPIK · 비즈니스 면접 엄격 코칭</li>
+            <li>모든 돌발상황 · 비즈니스 일러스트 무제한</li>
+          </ul>
+        </div>
+        <button id="btnPlanCta" class="primary-btn full" type="button">7일 무료 체험 (로컬 베타 활성화됨)</button>
+        <div class="plan-foot-note">약정 없음 · 언제든 1탭 해지 · Google / Apple 로그인</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- V2 Long-Term Memory Modal (AI가 기억하는 나) -->
+  <div id="memoryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="AI가 기억하는 나">
+    <div class="modal-card v2-sheet">
+      <div class="modal-head">
+        <h2>🧠 AI가 기억하는 나</h2>
+        <button id="btnCloseMemory" class="close-btn" type="button">✕</button>
+      </div>
+      <div class="modal-body v2-body">
+        <div class="mem-section-label">내 핵심 취향 (온보딩)</div>
+        <div class="mem-chips" id="memoryInterests"></div>
+        <div class="mem-section-label">에피소드 장기 기억 (내 기기에만 저장)</div>
+        <div class="mem-list" id="memoryEpisodes"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/data/personas.js"></script>
+  <script src="/data/vocab-v2.js"></script>
+  <script src="/data/i18n-v2.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

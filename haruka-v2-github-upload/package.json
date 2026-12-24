@@ -1,0 +1,13 @@
+{
+  "name": "haruka-v2",
+  "version": "2.0.0",
+  "description": "はるか V2 (Haruka V2) — 5-Language AI Speaking Partner & Coaching Web App by SIWOL",
+  "private": true,
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

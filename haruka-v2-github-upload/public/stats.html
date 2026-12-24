@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>はるか · 익명 학습 통계 (SIWOL)</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='18' fill='%231D1D1F'/%3E%3Ctext x='32' y='43' text-anchor='middle' font-size='30' font-weight='700' fill='%23FFFFFF' font-family='sans-serif'%3Eは%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <style>
+    :root { --bg:#F5F5F7; --card:#FFF; --ink:#1D1D1F; --ink2:#6E6E73; --accent:#007AFF; --green:#34C759; --amber:#FF9500; --line:rgba(0,0,0,0.07); }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,'Pretendard',sans-serif; padding:28px 20px 60px; }
+    .wrap { max-width:920px; margin:0 auto; display:flex; flex-direction:column; gap:18px; }
+    .top { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; }
+    .brand { font-size:0.8rem; font-weight:700; letter-spacing:0.26em; color:var(--ink2); }
+    h1 { margin:2px 0 0; font-size:1.5rem; letter-spacing:-0.03em; }
+    .actions { display:flex; gap:8px; }
+    .btn { text-decoration:none; border:none; background:#fff; color:var(--ink); padding:9px 16px; border-radius:999px; font-size:0.84rem; font-weight:600; cursor:pointer; box-shadow:0 1px 4px rgba(0,0,0,0.06); }
+    .btn.dark { background:var(--ink); color:#fff; }
+    .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+    .card { background:var(--card); border-radius:20px; padding:18px 20px; box-shadow:0 2px 12px rgba(0,0,0,0.04); }
+    .kpi-label { font-size:0.78rem; color:var(--ink2); font-weight:600; }
+    .kpi-val { font-size:1.75rem; font-weight:800; margin-top:6px; letter-spacing:-0.03em; }
+    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+    .card h2 { margin:0 0 14px; font-size:0.96rem; }
+    .bar-row { margin-bottom:10px; }
+    .bar-meta { display:flex; justify-content:space-between; font-size:0.82rem; margin-bottom:4px; color:var(--ink2); }
+    .bar-meta strong { color:var(--ink); }
+    .track { height:8px; background:var(--bg); border-radius:999px; overflow:hidden; }
+    .fill { height:100%; background:var(--ink); border-radius:999px; }
+    .fill.blue { background:var(--accent); }
+    .fill.green { background:var(--green); }
+    .fill.amber { background:var(--amber); }
+    .note { font-size:0.78rem; color:var(--ink2); }
+    .hidden { display:none !important; }
+    .pin-gate { max-width:360px; margin:80px auto; background:#fff; border-radius:24px; padding:28px 24px; text-align:center; box-shadow:0 12px 36px rgba(0,0,0,0.08); }
+    .pin-gate h2 { margin:8px 0 6px; font-size:1.15rem; }
+    .pin-gate p { margin:0 0 18px; font-size:0.84rem; color:var(--ink2); }
+    .pin-input { width:160px; padding:12px 14px; font-size:1.25rem; text-align:center; letter-spacing:0.35em; border-radius:14px; border:1px solid #D2D2D7; font-family:inherit; }
+    .pin-err { margin-top:10px; font-size:0.8rem; color:#FF3B30; min-height:18px; }
+    @media (max-width:760px) { .kpis, .grid2 { grid-template-columns:1fr 1fr; } }
+    @media (max-width:520px) { .kpis, .grid2 { grid-template-columns:1fr; } }
+  </style>
+</head>
+<body>
+  <div id="pinGate" class="pin-gate">
+    <div class="brand">SIWOL · ADMIN</div>
+    <h2>🔒 관리자 전용 통계</h2>
+    <p>비밀번호 4자리를 입력해 주세요.</p>
+    <form id="pinForm" style="display:flex;flex-direction:column;align-items:center;gap:12px;">
+      <input id="pinInput" class="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off" autofocus />
+      <button class="btn dark" type="submit" style="width:160px;">잠금 해제</button>
+    </form>
+    <div id="pinErr" class="pin-err"></div>
+    <div style="margin-top:14px;"><a class="note" href="/" style="text-decoration:none;">← 대화로 돌아가기</a></div>
+  </div>
+
+  <div id="statsWrap" class="wrap hidden">
+    <header class="top">
+      <div>
+        <div class="brand">SIWOL · ANALYTICS</div>
+        <h1>はるか 익명 학습 통계</h1>
+        <p class="note" id="storageNote">대화 원문과 API 키는 절대 저장하지 않으며, 익명화된 메타데이터만 집계합니다.</p>
+      </div>
+      <div class="actions">
+        <a class="btn" href="/">← 대화로 돌아가기</a>
+        <button id="csvBtn" class="btn dark" type="button">📥 CSV 다운로드</button>
+      </div>
+    </header>
+
+    <section class="kpis">
+      <div class="card"><div class="kpi-label">총 대화 턴 수</div><div class="kpi-val" id="kTurns">-</div></div>
+      <div class="card"><div class="kpi-label">익명 사용자 / 세션</div><div class="kpi-val" id="kUsers">-</div></div>
+      <div class="card"><div class="kpi-label">누적 학습 시간</div><div class="kpi-val" id="kStudy">-</div></div>
+      <div class="card"><div class="kpi-label">완벽 발화 비율</div><div class="kpi-val" id="kPerfect">-</div></div>
+      <div class="card"><div class="kpi-label">평균 AI 응답 속도</div><div class="kpi-val" id="kLatency">-</div></div>
+      <div class="card"><div class="kpi-label">평균 발화 길이 (MLU)</div><div class="kpi-val" id="kMlu">-</div></div>
+      <div class="card"><div class="kpi-label">누적 사용 토큰</div><div class="kpi-val" id="kTokens">-</div></div>
+      <div class="card"><div class="kpi-label">블라인드 / 핸즈프리</div><div class="kpi-val" id="kFeatures">-</div></div>
+    </section>
+
+    <section class="card">
+      <h2>📅 일별 학습 성장 추이 (최근 30일)</h2>
+      <div id="dailyTrendBars"></div>
+    </section>
+
+    <section class="grid2">
+      <div class="card">
+        <h2>언어별 사용 비율</h2>
+        <div id="langBars"></div>
+      </div>
+      <div class="card">
+        <h2>학습 모드별 분포</h2>
+        <div id="modeBars"></div>
+      </div>
+      <div class="card">
+        <h2>입력 방식 (음성 vs 텍스트)</h2>
+        <div id="inputBars"></div>
+      </div>
+      <div class="card">
+        <h2>교정 상태 분포</h2>
+        <div id="statusBars"></div>
+      </div>
+      <div class="card">
+        <h2>인기 페르소나 랭킹</h2>
+        <div id="personaBars"></div>
+      </div>
+      <div class="card">
+        <h2>모델별 응답 (Failover 현황)</h2>
+        <div id="modelBars"></div>
+      </div>
+      <div class="card">
+        <h2>난이도별 분포</h2>
+        <div id="levelBars"></div>
+      </div>
+      <div class="card">
+        <h2>접속 기기 분포</h2>
+        <div id="deviceBars"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    function escapeHtml(s) {
+      return String(s || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function renderBars(elId, entries, total, colorClass = '') {
+      const el = document.getElementById(elId);
+      if (!entries.length || total === 0) {
+        el.innerHTML = '<p class="note">아직 수집된 데이터가 없어요. 대화를 몇 턴 나누면 바로 집계됩니다.</p>';
+        return;
+      }
+      el.innerHTML = entries.map(([label, count]) => {
+        const pct = Math.round((count / total) * 100);
+        return `
+          <div class="bar-row">
+            <div class="bar-meta"><strong>${escapeHtml(label)}</strong><span>${Number(count)}회 (${pct}%)</span></div>
+            <div class="track"><div class="fill ${colorClass}" style="width:${pct}%"></div></div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    let activePin = '';
+
+    async function loadStats(pin) {
+      const errEl = document.getElementById('pinErr');
+      errEl.textContent = '';
+      try {
+        const r = await fetch('/api/stats', { headers: { 'X-Admin-Pin': pin } });
+        if (r.status === 401 || r.status === 429) {
+          const errBody = await r.json().catch(() => ({}));
+          try { sessionStorage.removeItem('haruka_admin_pin'); } catch (_) {}
+          errEl.textContent = errBody.message || '비밀번호가 올바르지 않습니다.';
+          document.getElementById('pinInput').value = '';
+          document.getElementById('pinInput').focus();
+          return;
+        }
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const d = await r.json();
+        activePin = pin;
+        try { sessionStorage.setItem('haruka_admin_pin', pin); } catch (_) {}
+        document.getElementById('pinGate').classList.add('hidden');
+        document.getElementById('statsWrap').classList.remove('hidden');
+
+        document.getElementById('kTurns').textContent = `${d.totalTurns}턴`;
+        document.getElementById('kUsers').textContent = `${d.uniqueUsers}명 / ${d.uniqueSessions || 0}회`;
+        document.getElementById('kStudy').textContent = `${d.totalStudyMinutes || 0}분`;
+        document.getElementById('kPerfect').textContent = `${d.perfectRate}%`;
+        document.getElementById('kLatency').textContent = d.avgLatencyMs ? `${(d.avgLatencyMs / 1000).toFixed(2)}s` : '-';
+        document.getElementById('kMlu').textContent = `${d.avgUserCharLen || 0}자`;
+        document.getElementById('kTokens').textContent = (d.totalTokens || 0).toLocaleString();
+        document.getElementById('kFeatures').textContent = `${d.blindRate || 0}% / ${d.handsFreeRate || 0}%`;
+        const errPart = d.lastSupabaseError ? ` · ⚠️ Supabase 오류: ${d.lastSupabaseError}` : '';
+        document.getElementById('storageNote').textContent =
+          `저장소: ${d.storage === 'supabase' ? 'Supabase 클라우드 DB (26개 연구용 메타데이터 영구 저장)' : '임시 로컬 파일'} · 대화 원문 및 API 키 미수집 (완전 익명)${errPart}`;
+
+        const daily = Array.isArray(d.dailyTrend) ? d.dailyTrend : [];
+        const dailyEl = document.getElementById('dailyTrendBars');
+        if (!daily.length) {
+          dailyEl.innerHTML = '<p class="note">아직 일별 데이터가 없어요.</p>';
+        } else {
+          const maxTurns = Math.max(...daily.map((x) => x.turns), 1);
+          dailyEl.innerHTML = daily.map((x) => {
+            const pct = Math.round((x.turns / maxTurns) * 100);
+            return `
+              <div class="bar-row">
+                <div class="bar-meta">
+                  <strong>${escapeHtml(x.date)}</strong>
+                  <span>${x.turns}턴 · ${x.users}명 · 평균 ${x.avgMlu}자 · 완벽 ${x.perfectRate}%</span>
+                </div>
+                <div class="track"><div class="fill blue" style="width:${pct}%"></div></div>
+              </div>
+            `;
+          }).join('');
+        }
+
+        renderBars('langBars', [['🇯🇵 일본어', d.byLang.ja || 0], ['🇺🇸 영어', d.byLang.en || 0]], d.totalTurns, 'blue');
+        renderBars('modeBars', [
+          ['💬 자유 대화', d.byMode?.free || 0],
+          ['🎯 OPIc 코칭', d.byMode?.opic || 0],
+          ['⚡ 돌발상황', d.byMode?.crisis || 0],
+          ['🌍 세계 문화 TMI', d.byMode?.tmi || 0]
+        ], d.totalTurns, 'blue');
+        renderBars('inputBars', [
+          ['🎙️ 실시간 음성 (WebSpeech)', d.byInputMethod?.webspeech || 0],
+          ['🎧 AI 정밀 음성 (Audio)', d.byInputMethod?.gemini_audio || 0],
+          ['⌨️ 키보드 입력', d.byInputMethod?.text || 0],
+          ['💡 추천 칩 클릭', d.byInputMethod?.chip || 0]
+        ], d.totalTurns, 'green');
+        renderBars('statusBars', [
+          ['✓ 자연스러워요 (perfect)', d.byStatus.perfect || 0],
+          ['💡 더 자연스럽게 (natural)', d.byStatus.natural || 0],
+          ['✏️ 교정 제안 (fix)', d.byStatus.fix || 0]
+        ], d.totalTurns, 'green');
+        renderBars('personaBars', Object.entries(d.byPersona || {}).sort((a, b) => b[1] - a[1]), d.totalTurns);
+        renderBars('modelBars', Object.entries(d.byModel || {}).sort((a, b) => b[1] - a[1]), d.totalTurns, 'amber');
+        renderBars('levelBars', [
+          ['입문 (beginner)', d.byLevel?.beginner || 0],
+          ['일상 (intermediate)', d.byLevel?.intermediate || 0],
+          ['원어민 (native)', d.byLevel?.native || 0]
+        ], d.totalTurns);
+        renderBars('deviceBars', [
+          ['📱 모바일', d.byDevice?.mobile || 0],
+          ['💻 PC / 데스크톱', d.byDevice?.desktop || 0]
+        ], d.totalTurns, 'amber');
+      } catch (_) {
+        errEl.textContent = '⚠️ 서버 연결에 실패했습니다.';
+      }
+    }
+
+    document.getElementById('csvBtn').addEventListener('click', async () => {
+      if (!activePin) return;
+      try {
+        const r = await fetch('/api/stats.csv', { headers: { 'X-Admin-Pin': activePin } });
+        if (!r.ok) throw new Error('CSV download failed');
+        const blob = await r.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'haruka-learning-analytics.csv';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (_) {
+        alert('CSV 다운로드에 실패했습니다.');
+      }
+    });
+
+    document.getElementById('pinForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const pin = document.getElementById('pinInput').value.trim();
+      if (pin.length !== 4) {
+        document.getElementById('pinErr').textContent = '비밀번호 4자리를 입력해 주세요.';
+        return;
+      }
+      loadStats(pin);
+    });
+
+    try {
+      const savedPin = sessionStorage.getItem('haruka_admin_pin');
+      if (savedPin && savedPin.length === 4) loadStats(savedPin);
+    } catch (_) {}
+  </script>
+</body>
+</html>
