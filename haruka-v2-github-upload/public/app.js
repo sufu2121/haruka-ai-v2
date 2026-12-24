@@ -352,6 +352,34 @@
   }
 
   async function pickFreshOpening(personaId = state.activePersonaId, lang = state.lang) {
+    const items = await ensureDbLoaded('topics');
+    const langIdxMap = { ja: 4, en: 5, ko: 6, zh: 7, es: 8 };
+    const targetIdx = langIdxMap[lang] || 4;
+    const validItems = Array.isArray(items) ? items.filter((t) => t && t[targetIdx]) : [];
+    if (validItems.length) {
+      const wantLvl = getLevelCode();
+      const wantTone = getPersonaToneCode(personaId);
+      const picked = pickUnseenItem(validItems, seenTopicIds, LS_SEEN_TOPICS_KEY, [
+        (t) => t[2] === wantLvl && t[3] === wantTone,
+        (t) => t[3] === wantTone
+      ]);
+      if (picked) {
+        const ui = getEffectiveUiLang();
+        const uiIdxMap = { ja: 4, en: 5, ko: 6, zh: 7, es: 8 };
+        let trIdx = uiIdxMap[ui] || 6;
+        if (trIdx === targetIdx) trIdx = targetIdx === 6 ? 5 : 6;
+        const subtitle = picked[trIdx] || picked[6] || picked[5] || '';
+        return {
+          role: 'ai',
+          jp: picked[targetIdx],
+          ipa: '',
+          reading: '',
+          ko: subtitle,
+          metaTag: `${t('starterPill')} · ${picked[1]}`,
+          suggestions: []
+        };
+      }
+    }
     if (['zh', 'es', 'ko'].includes(lang)) {
       const ml = await ensureMultilangDbLoaded();
       const list = Array.isArray(ml?.topics) ? ml.topics : [];
@@ -373,25 +401,8 @@
           suggestions: []
         };
       }
-      return buildDefaultOpening(personaId, lang);
     }
-    const items = await ensureDbLoaded('topics');
-    const wantLvl = getLevelCode();
-    const wantTone = getPersonaToneCode(personaId);
-    const picked = pickUnseenItem(items, seenTopicIds, LS_SEEN_TOPICS_KEY, [
-      (t) => t[2] === wantLvl && t[3] === wantTone,
-      (t) => t[3] === wantTone
-    ]);
-    if (!picked) return buildDefaultOpening(personaId, lang);
-    return {
-      role: 'ai',
-      jp: lang === 'en' ? picked[5] : picked[4],
-      ipa: '',
-      reading: '',
-      ko: picked[6],
-      metaTag: `${t('starterPill')} · ${picked[1]}`,
-      suggestions: []
-    };
+    return buildDefaultOpening(personaId, lang);
   }
 
   async function pickFreshOpicQuestion(grade = state.opicGrade || 'ALL') {
@@ -413,7 +424,7 @@
   }
 
   async function pickFreshCrisis(lang = state.lang) {
-    if (['zh', 'es', 'ko'].includes(lang)) {
+    if (lang === 'ko') {
       const ml = await ensureMultilangDbLoaded();
       const list = Array.isArray(ml?.crisis) ? ml.crisis : [];
       if (list.length) {
@@ -441,8 +452,11 @@
       return buildDefaultOpening('crisis_roleplay', lang);
     }
     const items = await ensureDbLoaded('crisis');
+    const langIdxMap = { ja: 3, en: 4, zh: 6, es: 7 };
+    const targetIdx = langIdxMap[lang] || 3;
+    const validItems = Array.isArray(items) ? items.filter((c) => c && c[targetIdx]) : [];
     const wantLvl = getLevelCode();
-    const picked = pickUnseenItem(items, seenCrisisIds, LS_SEEN_CRISIS_KEY, [
+    const picked = pickUnseenItem(validItems, seenCrisisIds, LS_SEEN_CRISIS_KEY, [
       (c) => c[2] === wantLvl
     ]);
     if (!picked) return buildDefaultOpening('crisis_roleplay', lang);
@@ -450,7 +464,7 @@
     const meta = CRISIS_META[cat] || ['⚡', cat];
     return {
       role: 'ai',
-      jp: lang === 'en' ? picked[4] : picked[3],
+      jp: picked[targetIdx],
       ipa: '',
       reading: '',
       ko: '',
@@ -1258,9 +1272,59 @@
   }
 
   // ---------- TTS (Race-Condition Proof: VOICEVOX -> Google TTS -> Browser) ----------
+  let isAudioPaused = false;
+
+  function syncAudioControlBar(stateMode) {
+    const bar = $('#audioCtrlBar');
+    const st = $('#audioCtrlStatus');
+    const btnPause = $('#btnAudioPause');
+    if (!bar) return;
+    if (stateMode === 'playing') {
+      isAudioPaused = false;
+      bar.classList.remove('hidden');
+      if (st) st.textContent = '🔊 재생 중';
+      if (btnPause) btnPause.textContent = '⏸ 일시정지';
+    } else if (stateMode === 'paused') {
+      isAudioPaused = true;
+      bar.classList.remove('hidden');
+      if (st) st.textContent = '⏸ 일시정지됨';
+      if (btnPause) btnPause.textContent = '▶ 이어듣기';
+    } else {
+      isAudioPaused = false;
+      bar.classList.add('hidden');
+    }
+  }
+
+  function togglePauseResumeAudio() {
+    if (currentAudio) {
+      if (currentAudio.paused) {
+        currentAudio.play().catch(() => {});
+        document.body.classList.add('ai-speaking');
+        syncAudioControlBar('playing');
+      } else {
+        currentAudio.pause();
+        document.body.classList.remove('ai-speaking');
+        syncAudioControlBar('paused');
+      }
+      return;
+    }
+    if ('speechSynthesis' in window && (window.speechSynthesis.speaking || window.speechSynthesis.paused)) {
+      if (window.speechSynthesis.paused || isAudioPaused) {
+        try { window.speechSynthesis.resume(); } catch (_) {}
+        document.body.classList.add('ai-speaking');
+        syncAudioControlBar('playing');
+      } else {
+        try { window.speechSynthesis.pause(); } catch (_) {}
+        document.body.classList.remove('ai-speaking');
+        syncAudioControlBar('paused');
+      }
+    }
+  }
+
   function stopAudio() {
     speakSeq += 1;
     document.body.classList.remove('ai-speaking');
+    syncAudioControlBar('hidden');
     if (ttsAbortController) {
       try { ttsAbortController.abort(); } catch (_) {}
       ttsAbortController = null;
@@ -1295,11 +1359,29 @@
     return { edgeVoice, edgePitch };
   }
 
+  const ROLE_CADENCE_MAP = {
+    teacher: 1.00,
+    buddy: 1.02,
+    boss: 1.04,
+    bf: 1.06,
+    gf: 1.10,
+    debate: 1.11,
+    travel: 1.12,
+    staff: 1.14
+  };
+
+  function getPersonaNaturalRate(targetPersona) {
+    if (Number.isFinite(Number(targetPersona?.voiceRate))) return Number(targetPersona.voiceRate);
+    return ROLE_CADENCE_MAP[targetPersona?.roleKey] || 1.0;
+  }
+
   function buildTtsUrl(cleanText, personaOverride = null, langOverride = null, rateOverride = null) {
-    const baseRate = rateOverride !== null ? Number(rateOverride) : Number(config.speechRate);
-    const rate = Math.min(1.6, Math.max(0.75, baseRate || 1.15));
-    const targetLang = langOverride || (state.mode === 'opic' ? 'en' : state.lang) || 'ja';
     const targetPersona = personaOverride || getActivePersonaObj();
+    const personaCadence = getPersonaNaturalRate(targetPersona);
+    const userRate = Number(config.speechRate) || 1.0;
+    const baseRate = rateOverride !== null ? Number(rateOverride) : (userRate * personaCadence);
+    const rate = Math.min(1.4, Math.max(0.75, baseRate || 1.0));
+    const targetLang = langOverride || (state.mode === 'opic' ? 'en' : state.lang) || 'ja';
     const speaker = targetPersona.voicevoxSpeaker ?? 2;
     const { edgeVoice, edgePitch } = resolvePersonaVoice(targetPersona, targetLang);
     const qwenVoice = targetPersona?.qwenVoice || '';
@@ -1308,6 +1390,7 @@
     return {
       url: `/api/tts?lang=${targetLang}&fmt=${fmt}&text=${encodeURIComponent(cleanText)}&speaker=${speaker}&voice=${encodeURIComponent(edgeVoice)}&qwenVoice=${encodeURIComponent(qwenVoice)}&pitch=${edgePitch}&rate=${rate.toFixed(2)}`,
       rate,
+      personaCadence,
       targetLang
     };
   }
@@ -1327,7 +1410,7 @@
     }
     stopAudio();
     const mySeq = speakSeq;
-    const { url: ttsUrl, rate, targetLang } = buildTtsUrl(clean, personaOverride, langOverride, rateOverride);
+    const { url: ttsUrl, rate, personaCadence, targetLang } = buildTtsUrl(clean, personaOverride, langOverride, rateOverride);
     const controller = new AbortController();
     ttsAbortController = controller;
     let doneCalled = false;
@@ -1335,11 +1418,13 @@
       if (doneCalled || mySeq !== speakSeq) return;
       doneCalled = true;
       document.body.classList.remove('ai-speaking');
+      syncAudioControlBar('hidden');
       if (typeof onComplete === 'function') onComplete();
     };
 
     try {
       document.body.classList.add('ai-speaking');
+      syncAudioControlBar('playing');
       const resp = await fetch(ttsUrl, { signal: controller.signal });
       if (mySeq !== speakSeq) return;
       if (!resp.ok) throw new Error('tts');
@@ -1352,10 +1437,10 @@
       const audio = new Audio(url);
       currentAudio = audio;
       audio.preservesPitch = true;
-      // Preserve natural 1.0x pitch/cadence for neural engines unless explicit slow shadowing (0.75x) was requested
+      // Google/Edge already synthesize at persona speakingRate; apply subtle cadence on Qwen WAV so every Chinese persona feels distinct too
       audio.playbackRate = rateOverride !== null
         ? rate
-        : ((engine === 'voicevox' || engine === 'edge' || engine === 'qwen' || engine === 'chirp3') ? 1.0 : rate);
+        : (engine === 'qwen' ? Math.min(1.16, Math.max(1.0, personaCadence || 1.06)) : 1.0);
       const cleanup = () => {
         if (currentAudioUrl === url) {
           URL.revokeObjectURL(url);
@@ -1555,11 +1640,32 @@
     return { lv, turns };
   }
 
-  function incrementPersonaAffinity(personaId) {
+  function incrementPersonaAffinity(personaId, userText = '') {
     if (!personaId) return;
     if (!v2Memory.affinityByPersona) v2Memory.affinityByPersona = {};
-    v2Memory.affinityByPersona[personaId] = (Number(v2Memory.affinityByPersona[personaId]) || 0) + 1;
+    const prevTurns = Number(v2Memory.affinityByPersona[personaId]) || 0;
+    const prevLv = Math.min(10, 1 + Math.floor(prevTurns / 5));
+    const pObj = getPersona(personaId, state.lang);
+    let bonus = 0;
+    const lowTxt = String(userText || '').toLowerCase();
+    if (lowTxt && Array.isArray(pObj?.lore?.likeTriggers)) {
+      if (pObj.lore.likeTriggers.some((kw) => lowTxt.includes(String(kw).toLowerCase()))) {
+        bonus = 2;
+      }
+    }
+    const nextTurns = prevTurns + 1 + bonus;
+    v2Memory.affinityByPersona[personaId] = nextTurns;
     saveV2Memory();
+    const nextLv = Math.min(10, 1 + Math.floor(nextTurns / 5));
+    if (pObj?.lore?.evolvesAtLv4 && prevLv < 4 && nextLv >= 4) {
+      showToast(`🎉 ${pObj.shortLabel} 호감도 Lv.4 달성! 점원에서 찐친구(반말)로 업그레이드됐어요!`, 3800);
+      renderHeader();
+    } else if (nextLv > prevLv && [2, 3, 4, 5].includes(nextLv) && pObj?.lore) {
+      const unlockNames = { 2: '성격 & 말버릇', 3: '요즘 가장 큰 고민', 4: '우리만의 서사', 5: '숨겨둔 비밀 스토리' };
+      showToast(`🔓 [${pObj.shortLabel}] 프로필 블라인드 해제: ${unlockNames[nextLv]}!`, 3400);
+    } else if (bonus > 0) {
+      showToast(`💖 ${pObj.shortLabel} 취향 저격! 호감도 보너스 +${bonus}`, 2400);
+    }
   }
 
   function buildMemoryContextString(userText = '', personaId = state.activePersonaId) {
@@ -1571,9 +1677,24 @@
     if (v2Memory.profile?.dislikes) parts.push(`Dislikes/Avoid: ${v2Memory.profile.dislikes}`);
     if (v2Memory.profile?.notes) parts.push(`Extra Note: ${v2Memory.profile.notes}`);
     if (v2Memory.interests.length) parts.push(`Interests: ${v2Memory.interests.join(', ')}`);
-    // Tier 3: Relationship affinity with this persona
+    // Tier 3: Relationship affinity + Progressive Blind-Unlock Visual-Novel Lore (Anti-Spoiler!)
     const aff = getPersonaAffinityLevel(personaId);
-    if (aff.turns > 0) parts.push(`Relationship with you: Lv.${aff.lv} (${aff.turns} turns chatted together)`);
+    const pObj = getPersona(personaId, state.lang);
+    if (aff.turns > 0) parts.push(`Relationship with you: Lv.${aff.lv} (${aff.turns} turns)`);
+    if (pObj?.lore) {
+      const L = pObj.lore;
+      const st = L.stageTones || {};
+      const stageRule = aff.lv >= 9 ? st.max : (aff.lv >= 6 ? st.high : (aff.lv >= (L.evolvesAtLv4 ? 4 : 3) ? st.mid : st.low));
+      if (stageRule) parts.push(`Active Tone Stage: ${stageRule}`);
+      if (aff.lv >= 2 && L.quirks) parts.push(`Unlocked Quirks: ${L.quirks}`);
+      if (aff.lv >= 3 && L.currentArc) parts.push(`Unlocked Worry/Arc: ${L.currentArc}`);
+      if (aff.lv >= 4 && L.backstory) parts.push(`Unlocked Backstory: ${L.backstory}`);
+      if (aff.lv >= 5 && L.secret) {
+        parts.push(`Unlocked Lv.5 Secret: ${L.secret}`);
+      } else {
+        parts.push(`MYSTERY RULE: Do NOT reveal deep personal secrets or private backstory yet (current Lv.${aff.lv} < 5). If the user directly asks for your secrets, playfully tease and keep it mysterious ("아직 비밀~ 좀 더 친해지면 알려줄게!").`);
+      }
+    }
     // Tier 2: 2 most recent + up to 3 keyword-recalled past episodes
     const latest = v2Memory.episodes.slice(0, 2);
     const words = String(userText || '').toLowerCase().split(/[\s,.!?。、！？]+/).filter((w) => w.length >= 2);
@@ -1584,7 +1705,7 @@
     for (const ep of [...latest, ...matched]) {
       parts.push(`[${ep.date}] ${ep.text}`);
     }
-    return parts.join('\n').slice(0, 580);
+    return parts.join('\n').slice(0, 900);
   }
 
   function recordNewMemory(memText) {
@@ -2011,6 +2132,10 @@
     setModeTxt('#btnOpenMemoryFromSettings', 'settingsMemoryBtn');
     setModeTxt('#modeDrawer [data-mode-action="free"]', 'freeMode');
     setModeTxt('#modeDrawer [data-mode-action="opic_coach"]', 'opicMode');
+    const opicMenuBtn = $('#modeDrawer [data-mode-action="opic_coach"]');
+    if (opicMenuBtn) {
+      opicMenuBtn.classList.toggle('hidden', getEffectiveUiLang() !== 'ko');
+    }
     setTxt('#modeDrawer .mode-sub-btn[data-mode-action="opic_random"]', t('opicRandomBtn'));
     setModeTxt('#modeDrawer [data-mode-action="dating"]', 'datingMode');
     setModeTxt('#modeDrawer [data-mode-action="crisis"]', 'crisisMode');
@@ -2605,7 +2730,7 @@
         }
 
         recordTurnForStreak();
-        incrementPersonaAffinity(targetPersona?.id);
+        incrementPersonaAffinity(targetPersona?.id, userMessage);
         recordApiUsage(fastData.tokenUsage);
         checkMissionWordHit(userMsg.text);
         if (fastData.newMemory) recordNewMemory(fastData.newMemory);
@@ -3063,12 +3188,52 @@
   }
 
   let previewRec = null;
+  let mobileLiveSttTimer = null;
+  let mobileLiveSttInFlight = false;
 
   function stopLivePreviewRec() {
+    if (mobileLiveSttTimer) {
+      clearInterval(mobileLiveSttTimer);
+      mobileLiveSttTimer = null;
+    }
+    mobileLiveSttInFlight = false;
     if (previewRec) {
       try { previewRec.abort(); } catch (_) {}
       previewRec = null;
     }
+  }
+
+  function startMobileChunkLivePreview(actualMime, strictSpeakLang, existingPrefix) {
+    if (mobileLiveSttTimer) clearInterval(mobileLiveSttTimer);
+    mobileLiveSttInFlight = false;
+    mobileLiveSttTimer = setInterval(async () => {
+      if (!userWantsRecording || mobileLiveSttInFlight || !audioChunks.length) return;
+      const snapBlob = new Blob(audioChunks.slice(), { type: actualMime });
+      if (snapBlob.size < 1800) return;
+      mobileLiveSttInFlight = true;
+      try {
+        const audioBase64 = await blobToBase64(snapBlob);
+        if (!userWantsRecording) return;
+        const r = await fetch('/api/stt', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ audioBase64, audioMimeType: actualMime, lang: strictSpeakLang })
+        });
+        if (!r.ok || !userWantsRecording) return;
+        const d = await r.json();
+        const cleaned = filterTranscriptByLang(d?.text || '', strictSpeakLang);
+        if (cleaned && userWantsRecording) {
+          const inp = $('#chatInput');
+          if (inp) {
+            inp.value = [existingPrefix, cleaned].filter(Boolean).join(' ').trim();
+            inp.scrollLeft = inp.scrollWidth;
+          }
+        }
+      } catch (_) {
+      } finally {
+        mobileLiveSttInFlight = false;
+      }
+    }, 1600);
   }
 
   function startLivePreviewRec(strictSpeakLang, existingPrefix) {
@@ -3133,12 +3298,15 @@
       recordStartedAt = Date.now();
       updateMicButtons();
       const { isIOS, isSafari } = isAppleWebKit();
-      // iOS/Safari MediaRecorder produces cleaner complete MP4 without 250ms timeslice fragmentation
-      if (isIOS || isSafari) rec.start();
-      else rec.start(250);
+      const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '');
+      // Use 1s timeslice on mobile/desktop so chunks stream continuously for real-time live preview
+      rec.start(isMobile ? 1000 : 250);
       startMicWave(stream);
-      // On Android & Desktop Chrome, run parallel live preview; on iOS skip it so iOS audio session never conflicts!
-      if (!isIOS) {
+      if (isMobile || isIOS || isSafari) {
+        // Mobile browsers cannot share mic between getUserMedia & WebSpeechRecognition:
+        // Stream accumulated chunks to 0.2s Groq Whisper every 1.6s for rock-solid live typing!
+        startMobileChunkLivePreview(actualMime, strictSpeakLang, prefixSnapshot);
+      } else {
         startLivePreviewRec(strictSpeakLang, prefixSnapshot);
       }
       clearInterval(recordTimerInterval);
@@ -3337,6 +3505,47 @@
         ? '실제 OPIc 시험관 톤 · 답변 직후 예상 등급과 AL 업그레이드 예문 제시'
         : '상황에 맞는 자연스러운 현지 원어민 구어체'
     );
+
+    const dossierEl = $('#profileDossier');
+    if (dossierEl) {
+      const aff = getPersonaAffinityLevel(p.id);
+      if (p.lore && state.mode === 'free') {
+        const L = p.lore;
+        const pct = Math.min(100, Math.round((aff.turns / 20) * 100));
+        if (L.evolvesAtLv4 && aff.lv >= 4 && p.evolvedRole) {
+          $('#profileRole').textContent = `${p.evolvedRole} (Lv.${aff.lv} 진화 완료!)`;
+        }
+        const cards = [
+          { lv: 2, title: '✨ 성격 · 말버릇 & 취향', text: L.quirks || '대화를 나누며 알아가는 중이에요.' },
+          { lv: 3, title: '💭 요즘 가장 큰 고민', text: L.currentArc || '조금 더 친해지면 속마음을 들려줄 거예요.' },
+          { lv: 4, title: L.evolvesAtLv4 ? '🎉 관계 업그레이드 (점원 → 찐친구)' : '💫 우리만의 비하인드 서사', text: L.backstory || '' },
+          { lv: 5, title: '🤫 아무에게도 말 안 한 비밀', text: L.secret || '' }
+        ];
+        dossierEl.innerHTML = `
+          <div class="dossier-head">
+            <span>💖 친밀도 Lv.${aff.lv} (${aff.turns}턴 대화)</span>
+            <span>${aff.lv >= 5 ? '전체 해금 완료 ✨' : `다음 해금까지 ${Math.max(1, (aff.lv * 5) - aff.turns)}턴`}</span>
+          </div>
+          <div class="dossier-bar"><div class="dossier-bar-fill" style="width:${pct}%"></div></div>
+          ${cards.map((c) => {
+            const open = aff.lv >= c.lv;
+            return `
+              <div class="dossier-item ${open ? 'unlocked' : 'locked'}">
+                <div class="dossier-title">
+                  <span>${escapeHtml(c.title)}</span>
+                  <span class="dossier-tag">${open ? '🔓 해금' : `🔒 Lv.${c.lv}`}</span>
+                </div>
+                <p class="dossier-text">${open ? escapeHtml(c.text) : `대화를 자연스럽게 이어가다 보면 Lv.${c.lv}에서 블라인드가 열려요.`}</p>
+              </div>
+            `;
+          }).join('')}
+        `;
+        dossierEl.classList.remove('hidden');
+      } else {
+        dossierEl.innerHTML = '';
+        dossierEl.classList.add('hidden');
+      }
+    }
     $('#profileModal').classList.remove('hidden');
   }
 
@@ -3681,10 +3890,12 @@
     const syncQuestSummary = () => {
       const sumEl = $('#questIslandSummary');
       if (!sumEl) return;
-      const rDone = $$('#dailyRoutineBar .routine-step.done').length;
+      const rDone = document.querySelectorAll('#dailyRoutineBar .routine-step.done').length;
       const mTxt = ($('#missionProgress')?.textContent || '0/3').trim();
       sumEl.textContent = `🔥 ${rDone}/3 · 🎯 ${mTxt}`;
     };
+    if ($('#btnAudioPause')) $('#btnAudioPause').addEventListener('click', togglePauseResumeAudio);
+    if ($('#btnAudioStop')) $('#btnAudioStop').addEventListener('click', stopAudio);
     if (questPill) {
       questPill.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -3792,8 +4003,8 @@
       });
       const verifyAndUnlockAdmin = async () => {
         const pin = inputAdminPin.value.trim();
-        if (pin.length !== 4) {
-          showToast('관리자 PIN 4자리를 입력해 주세요.');
+        if (!pin) {
+          showToast('관리자 비밀번호를 입력해 주세요.');
           return;
         }
         try {

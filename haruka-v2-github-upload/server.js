@@ -1212,56 +1212,75 @@ const CHIRP3_LANG_CODE = {
 };
 
 const GOOGLE_NATIVE_VOICE_BY_QWEN = {
-  // Japanese (100% Native Japanese Neural2 / Wavenet)
+  // Japanese (8 Unique 100% Native Japanese Neural2 / Wavenet / Standard)
   'Ono Anna': 'ja-JP-Neural2-B',
   'Maia': 'ja-JP-Wavenet-A',
   'Momo': 'ja-JP-Wavenet-B',
   'Moon': 'ja-JP-Neural2-C',
   'Elias': 'ja-JP-Neural2-D',
   'Neil': 'ja-JP-Wavenet-D',
-  // Korean (100% Native Korean Neural2 / Wavenet)
+  'ja_kaede': 'ja-JP-Standard-A',
+  'ja_riku': 'ja-JP-Wavenet-C',
+  // Korean (8 Unique 100% Native Korean Neural2 / Wavenet / Standard)
   'Sohee': 'ko-KR-Neural2-A',
   'Serena': 'ko-KR-Neural2-B',
   'Chelsie': 'ko-KR-Wavenet-A',
   'Kai': 'ko-KR-Neural2-C',
   'Vincent': 'ko-KR-Wavenet-D',
   'Lenn': 'ko-KR-Wavenet-C',
-  // English (Chirp 3: HD)
+  'ko_yuna': 'ko-KR-Wavenet-B',
+  'ko_jaehyun': 'ko-KR-Standard-C',
+  // English US (6 Unique Chirp 3: HD American)
   'Vivian': 'en-US-Chirp3-HD-Aoede',
   'Jennifer': 'en-US-Chirp3-HD-Kore',
   'Bella': 'en-US-Chirp3-HD-Leda',
   'Aiden': 'en-US-Chirp3-HD-Puck',
   'Arthur': 'en-US-Chirp3-HD-Charon',
   'Ryan': 'en-US-Chirp3-HD-Fenrir',
-  // Spanish (Chirp 3: HD)
+  // English UK (4 Unique Chirp 3: HD British London Accent)
+  'uk_charlotte': 'en-GB-Chirp3-HD-Zephyr',
+  'uk_oliver': 'en-GB-Chirp3-HD-Orus',
+  'uk_eleanor': 'en-GB-Chirp3-HD-Despina',
+  'uk_edward': 'en-GB-Chirp3-HD-Algenib',
+  // English AU (4 Unique Chirp 3: HD Australian Sydney Accent)
+  'au_ruby': 'en-AU-Chirp3-HD-Callirrhoe',
+  'au_liam': 'en-AU-Chirp3-HD-Enceladus',
+  'au_claire': 'en-AU-Chirp3-HD-Erinome',
+  'au_jack': 'en-AU-Chirp3-HD-Iapetus',
+  // Spanish (8 Unique Chirp 3: HD — 7 Spain es-ES + 1 Latin/Mexico es-US)
   'Sonrisa': 'es-ES-Chirp3-HD-Aoede',
   'Katerina': 'es-ES-Chirp3-HD-Kore',
   'Kiki': 'es-ES-Chirp3-HD-Leda',
   'Bodega': 'es-ES-Chirp3-HD-Puck',
   'Eldric Sage': 'es-ES-Chirp3-HD-Charon',
   'Andre': 'es-ES-Chirp3-HD-Fenrir',
-  // Chinese fallback (Chirp 3: HD)
+  'es_camila': 'es-ES-Chirp3-HD-Zephyr',
+  'es_alejandro': 'es-US-Chirp3-HD-Orus',
+  // Chinese fallback (8 Unique Chirp 3: HD Mandarin)
   'Cherry': 'cmn-CN-Chirp3-HD-Aoede',
   'Jada': 'cmn-CN-Chirp3-HD-Kore',
   'Sunny': 'cmn-CN-Chirp3-HD-Leda',
   'Ethan': 'cmn-CN-Chirp3-HD-Puck',
   'Marcus': 'cmn-CN-Chirp3-HD-Charon',
-  'Dylan': 'cmn-CN-Chirp3-HD-Fenrir'
+  'Dylan': 'cmn-CN-Chirp3-HD-Fenrir',
+  'zh_suan': 'cmn-CN-Chirp3-HD-Zephyr',
+  'Nofish': 'cmn-CN-Chirp3-HD-Orus'
 };
 
 // Only use Qwen3-TTS for voices whose native language matches the target language (zero foreign accent!)
 const QWEN_NATIVE_BY_LANG = {
-  zh: new Set(['Cherry', 'Ethan', 'Jada', 'Marcus', 'Dylan', 'Sunny']),
+  zh: new Set(['Cherry', 'Ethan', 'Jada', 'Marcus', 'Dylan', 'Sunny', 'Chelsie', 'Nofish']),
   ko: new Set(['Sohee']),
   ja: new Set(['Ono Anna']),
   en: new Set(['Vivian', 'Aiden', 'Jennifer', 'Ryan']),
   es: new Set(['Sonrisa', 'Bodega'])
 };
 
-async function synthesizeGoogleChirp3Tts(text, lang, qwenVoice, edgeVoice, preferOgg = false) {
+async function synthesizeGoogleChirp3Tts(text, lang, qwenVoice, edgeVoice, preferOgg = false, rate = 1.0, pitchHz = 0) {
   if (!GOOGLE_TTS_API_KEY) throw new Error('GOOGLE_TTS_API_KEY not configured');
-  const langCode = CHIRP3_LANG_CODE[lang] || 'ja-JP';
-  const isMale = /Keita|Andrew|Brian|Eric|Guy|Christopher|Yunjian|Yunxi|Yunxia|Yunyang|Alvaro|Jorge|InJoon|Hyunsu/i.test(String(edgeVoice || ''));
+  const defaultLangCode = CHIRP3_LANG_CODE[lang] || 'ja-JP';
+  const langPrefix = lang === 'zh' ? 'cmn-' : `${lang}-`;
+  const isMale = /Keita|Andrew|Brian|Eric|Guy|Christopher|Ryan|Thomas|William|Darren|Yunjian|Yunxi|Yunxia|Yunyang|Alvaro|Jorge|InJoon|Hyunsu/i.test(String(edgeVoice || ''));
   const mapped = GOOGLE_NATIVE_VOICE_BY_QWEN[qwenVoice];
   const fallbackByLang = {
     ja: isMale ? 'ja-JP-Neural2-C' : 'ja-JP-Neural2-B',
@@ -1270,17 +1289,28 @@ async function synthesizeGoogleChirp3Tts(text, lang, qwenVoice, edgeVoice, prefe
     es: isMale ? 'es-ES-Chirp3-HD-Puck' : 'es-ES-Chirp3-HD-Aoede',
     zh: isMale ? 'cmn-CN-Chirp3-HD-Puck' : 'cmn-CN-Chirp3-HD-Aoede'
   };
-  const voiceName = (mapped && mapped.startsWith(langCode)) ? mapped : (fallbackByLang[lang] || 'ja-JP-Neural2-B');
+  const voiceName = (mapped && mapped.startsWith(langPrefix)) ? mapped : (fallbackByLang[lang] || 'ja-JP-Neural2-B');
+  // Derive exact regional locale (en-US / en-GB / en-AU / es-ES / es-US / ja-JP / ko-KR / cmn-CN) from voiceName!
+  const voiceLocale = voiceName.split('-').slice(0, 2).join('-') || defaultLangCode;
   const encoding = preferOgg ? 'OGG_OPUS' : 'LINEAR16';
+  const clampedRate = Number(Math.min(1.35, Math.max(0.75, Number(rate) || 1.0)).toFixed(2));
+  const audioConfig = {
+    audioEncoding: encoding,
+    sampleRateHertz: 24000,
+    speakingRate: clampedRate
+  };
+  // Chirp3-HD rejects `pitch`, while Neural2/Wavenet/Standard support natural semitone pitch (-2.5 ~ +2.5)
+  if (!voiceName.includes('Chirp3') && Number.isFinite(Number(pitchHz)) && Number(pitchHz) !== 0) {
+    audioConfig.pitch = Number(Math.max(-2.5, Math.min(2.5, Number(pitchHz) * 0.45)).toFixed(2));
+  }
   const endpoint = `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(GOOGLE_TTS_API_KEY)}`;
   const resp = await requestBuffer(endpoint, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json; charset=utf-8' },
     body: JSON.stringify({
       input: { text },
-      voice: { languageCode: langCode, name: voiceName },
-      // OGG_OPUS on Android/Desktop (80% smaller, zero 32kbps MP3 artifacts), LINEAR16 WAV on iOS/Safari
-      audioConfig: { audioEncoding: encoding, sampleRateHertz: 24000 }
+      voice: { languageCode: voiceLocale, name: voiceName },
+      audioConfig
     }),
     timeout: 8000
   });
@@ -1419,9 +1449,9 @@ async function handleTTS(req, res, parsedUrl) {
   // 3) Google Cloud TTS (Hybrid: OGG_OPUS 24kHz for Android/Desktop = 80% smaller; LINEAR16 WAV for iOS/Safari)
   if (GOOGLE_TTS_API_KEY) {
     const preferOgg = parsedUrl.searchParams.get('fmt') === 'ogg';
-    const chKey = `g24:${preferOgg ? 'ogg' : 'wav'}:${lang}:${rawQwenVoice || edgeVoice}:${text}`;
+    const chKey = `g24:${preferOgg ? 'ogg' : 'wav'}:${lang}:${rawQwenVoice || edgeVoice}:${rate.toFixed(2)}:${pitchHz}:${text}`;
     try {
-      const audioBuf = await fetchOrCoalesceTts(chKey, () => synthesizeGoogleChirp3Tts(text, lang, rawQwenVoice, edgeVoice, preferOgg));
+      const audioBuf = await fetchOrCoalesceTts(chKey, () => synthesizeGoogleChirp3Tts(text, lang, rawQwenVoice, edgeVoice, preferOgg, rate, pitchHz));
       ttsDiag.lastChirp3Err = '';
       return sendAudioBuffer(res, audioBuf, preferOgg ? 'audio/ogg' : 'audio/wav', 'chirp3');
     } catch (err) {
@@ -2792,7 +2822,7 @@ Return JSON ONLY for the word/phrase "${word}" (used in sentence: "${context}"):
     const pName = stripSingleLine(body.persona?.name || 'Haruka', 60);
     const pRole = stripSingleLine(body.persona?.role || 'Friend', 80);
     const pStyle = stripSingleLine(body.persona?.speechStyle || 'Natural everyday tone', 200);
-    const memoryContext = stripSingleLine(body.memoryContext || '', 420);
+    const memoryContext = stripSingleLine(body.memoryContext || '', 920);
     const missionWords = Array.isArray(body.missionWords)
       ? body.missionWords.map((w) => stripControlChars(w, 30)).filter(Boolean).slice(0, 3)
       : [];

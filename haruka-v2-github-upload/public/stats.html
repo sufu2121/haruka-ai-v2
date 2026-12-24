@@ -46,9 +46,9 @@
   <div id="pinGate" class="pin-gate">
     <div class="brand">SIWOL · ADMIN</div>
     <h2>🔒 관리자 전용 통계</h2>
-    <p>비밀번호 4자리를 입력해 주세요.</p>
+    <p>관리자 비밀번호를 입력해 주세요.</p>
     <form id="pinForm" style="display:flex;flex-direction:column;align-items:center;gap:12px;">
-      <input id="pinInput" class="pin-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" autocomplete="off" autofocus />
+      <input id="pinInput" class="pin-input" type="password" maxlength="32" placeholder="비밀번호 입력" autocomplete="off" autofocus />
       <button class="btn dark" type="submit" style="width:160px;">잠금 해제</button>
     </form>
     <div id="pinErr" class="pin-err"></div>
@@ -154,7 +154,7 @@
       errEl.textContent = '';
       try {
         const r = await fetch('/api/stats', { headers: { 'X-Admin-Pin': pin } });
-        if (r.status === 401 || r.status === 429) {
+        if (r.status === 401 || r.status === 429 || r.status === 503) {
           const errBody = await r.json().catch(() => ({}));
           try { sessionStorage.removeItem('haruka_admin_pin'); } catch (_) {}
           errEl.textContent = errBody.message || '비밀번호가 올바르지 않습니다.';
@@ -265,8 +265,8 @@
     document.getElementById('pinForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const pin = document.getElementById('pinInput').value.trim();
-      if (pin.length < 4) {
-        document.getElementById('pinErr').textContent = '관리자 비밀번호(4자리 이상)를 입력해 주세요.';
+      if (!pin) {
+        document.getElementById('pinErr').textContent = '관리자 비밀번호를 입력해 주세요.';
         return;
       }
       loadStats(pin);
@@ -274,7 +274,7 @@
 
     try {
       const savedPin = sessionStorage.getItem('haruka_admin_pin');
-      if (savedPin && savedPin.length >= 4) loadStats(savedPin);
+      if (savedPin) loadStats(savedPin);
     } catch (_) {}
   </script>
 </body>
