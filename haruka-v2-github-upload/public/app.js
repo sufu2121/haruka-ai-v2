@@ -593,6 +593,7 @@
 
   let sendingPersonaId = null;
   let chatAbortController = null;
+  let coachAbortController = null;
   let isImeComposing = false;
 
   let savedPhrases = [];
@@ -1180,6 +1181,10 @@
       try { chatAbortController.abort(); } catch (_) {}
       chatAbortController = null;
     }
+    if (coachAbortController) {
+      try { coachAbortController.abort(); } catch (_) {}
+      coachAbortController = null;
+    }
     sendingPersonaId = null;
     isTranscribing = false;
     updateMicButtons();
@@ -1298,8 +1303,10 @@
     const speaker = targetPersona.voicevoxSpeaker ?? 2;
     const { edgeVoice, edgePitch } = resolvePersonaVoice(targetPersona, targetLang);
     const qwenVoice = targetPersona?.qwenVoice || '';
+    const { isIOS, isSafari } = isAppleWebKit();
+    const fmt = (isIOS || isSafari) ? 'wav' : 'ogg';
     return {
-      url: `/api/tts?lang=${targetLang}&text=${encodeURIComponent(cleanText)}&speaker=${speaker}&voice=${encodeURIComponent(edgeVoice)}&qwenVoice=${encodeURIComponent(qwenVoice)}&pitch=${edgePitch}&rate=${rate.toFixed(2)}`,
+      url: `/api/tts?lang=${targetLang}&fmt=${fmt}&text=${encodeURIComponent(cleanText)}&speaker=${speaker}&voice=${encodeURIComponent(edgeVoice)}&qwenVoice=${encodeURIComponent(qwenVoice)}&pitch=${edgePitch}&rate=${rate.toFixed(2)}`,
       rate,
       targetLang
     };
@@ -1455,6 +1462,11 @@
 
     if (localCfg) {
       Object.assign(config, localCfg);
+      if (!localCfg.speechRateMigratedV5 && Number(config.speechRate) === 1.15) {
+        config.speechRate = 1.0;
+        config.speechRateMigratedV5 = true;
+        writeLocalJson(LS_CONFIG_KEY, config);
+      }
       if (!VALID_MODELS.includes(config.model)) config.model = VALID_MODELS[0];
       config.hasApiKey = Boolean((config.apiKey || '').trim());
     }
@@ -1631,12 +1643,7 @@
     }
   }
 
-  function openOnboardingModal() {
-    closeDrawer();
-    const nEl = $('#onbInputName');
-    const gEl = $('#onbInputGoal');
-    if (nEl) nEl.value = v2Memory.profile?.name || '';
-    if (gEl) gEl.value = v2Memory.profile?.goal || '';
+  function renderOnboardingBubbles() {
     const grid = $('#onboardingBubbles');
     if (grid) {
       grid.innerHTML = ONBOARDING_TOPICS.map((topic) => {
@@ -1646,6 +1653,15 @@
     }
     const btn = $('#btnFinishOnboarding');
     if (btn) btn.textContent = `기억 저장하고 시작하기 (${v2Memory.interests.length}개 선택됨) →`;
+  }
+
+  function openOnboardingModal() {
+    closeDrawer();
+    const nEl = $('#onbInputName');
+    const gEl = $('#onbInputGoal');
+    if (nEl) nEl.value = v2Memory.profile?.name || '';
+    if (gEl) gEl.value = v2Memory.profile?.goal || '';
+    renderOnboardingBubbles();
     $('#onboardingModal').classList.remove('hidden');
   }
 
@@ -1990,6 +2006,9 @@
     setModeTxt('#btnOpenReport', 'reportMenu');
     setModeTxt('#btnOpenPhrases', 'phrasesMenu');
     setModeTxt('#btnOpenVocab', 'vocabMenu');
+    setModeTxt('#btnOpenCurriculum', 'curriculumMenu');
+    setModeTxt('#btnOpenQuiz', 'quizMenu');
+    setModeTxt('#btnOpenMemoryFromSettings', 'settingsMemoryBtn');
     setModeTxt('#modeDrawer [data-mode-action="free"]', 'freeMode');
     setModeTxt('#modeDrawer [data-mode-action="opic_coach"]', 'opicMode');
     setTxt('#modeDrawer .mode-sub-btn[data-mode-action="opic_random"]', t('opicRandomBtn'));
@@ -2403,6 +2422,7 @@
                 <button class="quiet-btn btn-speak" data-text="${escapeHtml(m.jp)}" type="button">${escapeHtml(t('listen'))}</button>
                 <button class="quiet-btn btn-speak-slow" data-text="${escapeHtml(m.jp)}" type="button">${escapeHtml(t('listenSlow'))}</button>
                 <button class="btn-bookmark ${aiSaved ? 'saved' : ''}" data-bm-text="${escapeHtml(m.jp)}" data-bm-ipa="${escapeHtml(m.ipa || '')}" data-bm-reading="${escapeHtml(m.reading || '')}" data-bm-ko="${escapeHtml(m.ko || '')}" data-bm-lang="${effectiveLang}" data-bm-persona="${escapeHtml(p.name)}" type="button" title="내 표현장에 저장">${aiSaved ? '★' : '☆'}</button>
+                <button class="quiet-btn btn-report-ai" type="button" title="부적절한 표현 신고">🚩</button>
               </div>
             </div>
           </div>
@@ -2495,7 +2515,7 @@
       const streakNow = loadStreakData();
       const resolvedInputMethod = audioBase64
         ? 'gemini_audio'
-        : (inputMethod === 'chip' || inputMethod === 'webspeech'
+        : (['chip', 'webspeech', 'groq_whisper'].includes(inputMethod)
           ? inputMethod
           : (draftCameFromVoice ? 'webspeech' : 'text'));
       draftCameFromVoice = false;
@@ -2592,16 +2612,22 @@
         renderMessages();
         saveState();
 
-        // Track 2: Background coaching card + suggestions (zero blocking!)
+        // Track 2: Background coaching card + suggestions (abortable on reset/switch to prevent race leaks!)
         if (!fastData.safetyBlocked) {
+          if (coachAbortController) {
+            try { coachAbortController.abort(); } catch (_) {}
+          }
+          const myCoachCtrl = new AbortController();
+          coachAbortController = myCoachCtrl;
           const scenarioTag = targetMode === 'crisis' && firstCrisisMsg?.crisisCategory
             ? `crisis:${firstCrisisMsg.crisisCategory}`
             : (targetMode === 'tmi' && firstTmiMsg?.tmiCountry
               ? `tmi:${firstTmiMsg.tmiCode || state.tmiRegion || 'world'}`
-              : (targetMode === 'opic' ? `opic:${state.opicGrade || 'ALL'}` : 'free'));
+              : (targetMode === 'opic' ? `opic:${state.opicGrade || 'ALL'}` : targetMode));
           fetch('/api/ai/coach', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
+            signal: myCoachCtrl.signal,
             body: JSON.stringify({
               ...payload,
               aiReplyJp: fastData.reply.jp,
@@ -2617,7 +2643,8 @@
           })
             .then((r) => (r.ok ? r.json() : null))
             .then(async (coachData) => {
-              if (!coachData) return;
+              if (!coachData || myCoachCtrl.signal.aborted) return;
+              if (coachAbortController === myCoachCtrl) coachAbortController = null;
               if (coachData.check) {
                 userMsg.check = coachData.check;
                 if (coachData.check.score10) {
@@ -3022,7 +3049,7 @@
         return;
       }
       if (state.voiceAutoSend) {
-        sendMessage(combined, 'webspeech');
+        sendMessage(combined, 'groq_whisper');
       } else {
         $('#chatInput').value = combined;
         draftCameFromVoice = true;
@@ -3644,6 +3671,20 @@
     if ($('#btnCloseMemory')) $('#btnCloseMemory').addEventListener('click', () => $('#memoryModal').classList.add('hidden'));
     if ($('#btnFinishOnboarding')) $('#btnFinishOnboarding').addEventListener('click', () => closeOnboardingModal(true));
     if ($('#btnSkipOnboarding')) $('#btnSkipOnboarding').addEventListener('click', () => closeOnboardingModal(false));
+    if ($('#btnCloseOnboardingX')) $('#btnCloseOnboardingX').addEventListener('click', () => closeOnboardingModal(false));
+
+    // Unified backdrop-click close for all V2 modals
+    for (const mid of ['#vocabModal', '#reportModal', '#planModal', '#memoryModal', '#curriculumModal', '#quizModal', '#onboardingModal']) {
+      const el = $(mid);
+      if (el) {
+        el.addEventListener('click', (e) => {
+          if (e.target === el) {
+            if (mid === '#onboardingModal') closeOnboardingModal(false);
+            else el.classList.add('hidden');
+          }
+        });
+      }
+    }
     if ($('#btnOpenPlan')) $('#btnOpenPlan').addEventListener('click', openPlanModal);
     if ($('#btnClosePlan')) $('#btnClosePlan').addEventListener('click', () => $('#planModal').classList.add('hidden'));
     if ($('#btnPlanCta')) $('#btnPlanCta').addEventListener('click', () => { $('#planModal').classList.add('hidden'); showToast('🌸 로컬 베타에서는 모든 V2 기능이 무료로 열려 있어요!'); });
@@ -3755,6 +3796,12 @@
         if (!$('#modeDrawer').classList.contains('hidden')) closeDrawer();
         if (!$('#profileModal').classList.contains('hidden')) closeProfileModal();
         if (!$('#phrasesModal').classList.contains('hidden')) closePhrasesModal();
+        if (!$('#langPairModal').classList.contains('hidden')) closeLangPairModal();
+        if (!$('#onboardingModal').classList.contains('hidden')) closeOnboardingModal(false);
+        for (const mid of ['#vocabModal', '#reportModal', '#planModal', '#memoryModal', '#curriculumModal', '#quizModal', '#wordPopModal']) {
+          const el = $(mid);
+          if (el && !el.classList.contains('hidden')) el.classList.add('hidden');
+        }
       }
     });
 
@@ -3991,7 +4038,7 @@
           if (idx >= 0) v2Memory.interests.splice(idx, 1);
           else v2Memory.interests.push(topic);
           saveV2Memory();
-          openOnboardingModal();
+          renderOnboardingBubbles();
         }
         return;
       }
@@ -4074,6 +4121,17 @@
       const avatarBtn = e.target.closest('.ai-avatar-btn');
       if (avatarBtn) {
         openProfileModal();
+        return;
+      }
+
+      const repBtn = e.target.closest('.btn-report-ai');
+      if (repBtn) {
+        fetch('/api/report', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ mode: state.mode, lang: state.lang, reason: 'user_flagged' })
+        }).catch(() => {});
+        showToast('🚩 부적절한 표현으로 신고 접수되었어요. 더 안전하게 개선할게요!');
         return;
       }
 

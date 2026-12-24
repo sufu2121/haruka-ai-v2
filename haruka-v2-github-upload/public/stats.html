@@ -201,14 +201,22 @@
           }).join('');
         }
 
-        renderBars('langBars', [['🇯🇵 일본어', d.byLang.ja || 0], ['🇺🇸 영어', d.byLang.en || 0]], d.totalTurns, 'blue');
+        renderBars('langBars', [
+          ['🇯🇵 일본어', d.byLang?.ja || 0],
+          ['🇺🇸 영어', d.byLang?.en || 0],
+          ['🇨🇳 중국어', d.byLang?.zh || 0],
+          ['🇪🇸 스페인어', d.byLang?.es || 0],
+          ['🇰🇷 한국어', d.byLang?.ko || 0]
+        ], d.totalTurns, 'blue');
         renderBars('modeBars', [
           ['💬 자유 대화', d.byMode?.free || 0],
+          ['💘 랜덤 소개팅', d.byMode?.dating || 0],
           ['🎯 OPIc 코칭', d.byMode?.opic || 0],
           ['⚡ 돌발상황', d.byMode?.crisis || 0],
           ['🌍 세계 문화 TMI', d.byMode?.tmi || 0]
         ], d.totalTurns, 'blue');
         renderBars('inputBars', [
+          ['⚡ Groq Whisper 초정밀 STT', d.byInputMethod?.groq_whisper || 0],
           ['🎙️ 실시간 음성 (WebSpeech)', d.byInputMethod?.webspeech || 0],
           ['🎧 AI 정밀 음성 (Audio)', d.byInputMethod?.gemini_audio || 0],
           ['⌨️ 키보드 입력', d.byInputMethod?.text || 0],
@@ -257,8 +265,8 @@
     document.getElementById('pinForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const pin = document.getElementById('pinInput').value.trim();
-      if (pin.length !== 4) {
-        document.getElementById('pinErr').textContent = '비밀번호 4자리를 입력해 주세요.';
+      if (pin.length < 4) {
+        document.getElementById('pinErr').textContent = '관리자 비밀번호(4자리 이상)를 입력해 주세요.';
         return;
       }
       loadStats(pin);
@@ -266,7 +274,7 @@
 
     try {
       const savedPin = sessionStorage.getItem('haruka_admin_pin');
-      if (savedPin && savedPin.length === 4) loadStats(savedPin);
+      if (savedPin && savedPin.length >= 4) loadStats(savedPin);
     } catch (_) {}
   </script>
 </body>
