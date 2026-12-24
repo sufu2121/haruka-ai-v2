@@ -876,6 +876,8 @@
       rt.celebrated = true;
       writeLocalJson(LS_ROUTINE_KEY, rt);
       showToast('🎉 오늘의 3분 루틴 완주! 연속 출석 불꽃 +1 🔥', 3200);
+      window.HarukaUX?.playSound('mission');
+      window.HarukaUX?.celebrate('confetti');
     }
   }
 
@@ -1718,6 +1720,8 @@
     const nextLv = Math.min(10, 1 + Math.floor(nextTurns / 5));
     if (pObj?.lore?.evolvesAtLv4 && prevLv < 4 && nextLv >= 4) {
       showToast(`🎉 ${pObj.shortLabel} 호감도 Lv.4 달성! 점원에서 찐친구(반말)로 업그레이드됐어요!`, 3800);
+      window.HarukaUX?.playSound('heart');
+      window.HarukaUX?.celebrate('heart');
       renderHeader();
     } else if (nextLv > prevLv && [2, 3, 4, 5].includes(nextLv) && pObj?.lore) {
       const unlockNames = { 2: '성격 & 말버릇', 3: '요즘 가장 큰 고민', 4: '우리만의 서사', 5: '숨겨둔 비밀 스토리' };
@@ -2795,9 +2799,22 @@
             </div>
           `;
         }
+        const photoHtml = m.photoUrl
+          ? `<img class="chat-photo-thumb" src="${escapeHtml(m.photoUrl)}" alt="공유한 사진" />`
+          : '';
+        const myVoiceBtn = m.voiceUrl
+          ? `<button class="user-mini-btn" data-play-my-voice="${escapeHtml(m.voiceUrl)}" type="button">▶ 내 목소리</button>`
+          : '';
+        const wpmHtml = m.wpm
+          ? `<span class="wpm-badge">⚡ ${escapeHtml(String(m.wpm))}</span>`
+          : '';
+        const upgradeBtn = (m.text && m.text.length >= 2 && m.text !== '📸 사진 공유')
+          ? `<button class="user-mini-btn" data-upgrade-sentence="${escapeHtml(m.text)}" type="button">✨ 3단계 업그레이드</button>`
+          : '';
         return `
-          <div class="msg user">
-            <div class="user-bubble">${escapeHtml(m.text)}</div>
+          <div class="msg user msg-row">
+            <div class="user-bubble">${photoHtml}${escapeHtml(m.text)}</div>
+            <div class="user-bubble-tools">${wpmHtml}${myVoiceBtn}${upgradeBtn}</div>
             ${userKoHtml}
             ${checkHtml}
           </div>
@@ -2950,11 +2967,20 @@
   }
 
   // ---------- Unified Chat Turn Executor (Text & One-Shot Audio, Atomic Rollback on Failure) ----------
-  async function executeChatTurn({ displayUserText, userMessage, audioBase64 = '', audioMimeType = '', restoreInputOnFail = false, inputMethod = 'text' }) {
+  const createdVoiceUrls = [];
+  window.addEventListener('beforeunload', () => {
+    createdVoiceUrls.forEach((u) => { try { URL.revokeObjectURL(u); } catch (_) {} });
+  });
+  let lastRecordedVoiceUrl = '';
+  let lastRecordedWpm = '';
+
+  async function executeChatTurn({ displayUserText, userMessage, audioBase64 = '', audioMimeType = '', imageBase64 = '', imageMimeType = '', photoUrl = '', restoreInputOnFail = false, inputMethod = 'text' }) {
     if (sendingPersonaId) return;
+    window.HarukaUX?.playSound('send');
+    window.HarukaUX?.haptic('light');
 
     const targetMode = ['opic', 'crisis', 'tmi', 'dating'].includes(state.mode) ? state.mode : 'free';
-    const targetLang = targetMode === 'opic' ? 'en' : state.lang;
+    const targetLang = targetMode === 'opic' ? getCertExamLang() : state.lang;
     const targetConvKey = getActiveConversationKey();
     const targetPersona = getActivePersonaObj();
     const msgs = getMessages(targetConvKey, targetLang);
@@ -2970,7 +2996,16 @@
       .filter((m) => m.role === 'user' || m.role === 'ai')
       .slice(-6)
       .map((m) => (m.role === 'user' ? { role: 'user', text: m.text } : { role: 'ai', jp: m.jp }));
-    const userMsg = { role: 'user', text: displayUserText, check: null };
+    const userMsg = {
+      role: 'user',
+      text: displayUserText,
+      check: null,
+      ...(photoUrl ? { photoUrl } : {}),
+      ...(lastRecordedVoiceUrl ? { voiceUrl: lastRecordedVoiceUrl } : {}),
+      ...(lastRecordedWpm ? { wpm: lastRecordedWpm } : {})
+    };
+    lastRecordedVoiceUrl = '';
+    lastRecordedWpm = '';
     activeMsgs.push(userMsg);
 
     sendingPersonaId = targetConvKey;
@@ -3032,6 +3067,10 @@
         payload.audioBase64 = audioBase64;
         payload.audioMimeType = audioMimeType || 'audio/webm';
       }
+      if (imageBase64) {
+        payload.imageBase64 = imageBase64;
+        payload.imageMimeType = imageMimeType || 'image/jpeg';
+      }
 
       // 2-Track Ultra-Fast Path for text/WebSpeech/Groq-Whisper (~0.7s to first AI reply + audio!)
       if (!audioBase64) {
@@ -3062,6 +3101,13 @@
           userMsg.check = fastData.check;
         }
         activeMsgs.push(aiMsgObj);
+        window.HarukaUX?.playSound('receive');
+        if ($('#callOverlay') && !$('#callOverlay').classList.contains('hidden')) {
+          if ($('#callCaptionMain')) $('#callCaptionMain').textContent = fastData.reply.jp;
+          if ($('#callCaptionKo')) $('#callCaptionKo').textContent = fastData.reply.ko || '';
+          if ($('#callStatusPill')) $('#callStatusPill').textContent = '🔊 말하는 중...';
+          $('#callAvatarStage')?.classList.add('active');
+        }
         if (chatAbortController === controller) {
           chatAbortController = null;
           sendingPersonaId = null;
@@ -3499,6 +3545,13 @@
       showToast('녹음된 소리가 너무 짧아요. 조금 더 크게 말해 주세요.');
       return;
     }
+    try {
+      const vUrl = URL.createObjectURL(blob);
+      createdVoiceUrls.push(vUrl);
+      lastRecordedVoiceUrl = vUrl;
+      const approxSec = Math.max(1.2, blob.size / 16000);
+      lastRecordedWpm = `${Math.round(Math.min(220, Math.max(45, (blob.size / 320) / (approxSec / 60))))} 속도`;
+    } catch (_) {}
     const strictSpeakLang = state.mode === 'opic' ? getCertExamLang() : (state.userSpeakLang || state.lang || 'ja');
     isTranscribing = true;
     updateMicButtons();
@@ -4945,10 +4998,78 @@
 
       const sm2Btn = e.target.closest('.sm2-btn');
       if (sm2Btn) {
+        const rating = sm2Btn.dataset.sm2 === 'easy' ? 4 : (sm2Btn.dataset.sm2 === 'good' ? 3 : 1);
+        const fsrsKey = 'haruka_v2_fsrs_v1';
+        let fsrsStore = {};
+        try { fsrsStore = JSON.parse(localStorage.getItem(fsrsKey) || '{}'); } catch (_) {}
+        const wordId = `${vocabViewLang}:${vocabCursor}`;
+        const prev = fsrsStore[wordId] || { s: 1.0, d: 5.0, reps: 0 };
+        // Pure-JS FSRS stability & difficulty update (MIT math)
+        const nextD = Math.min(10, Math.max(1, prev.d - 0.65 * (rating - 3)));
+        let nextS = prev.s;
+        if (rating === 1) nextS = 0.007; // ~10 min lapse
+        else if (prev.reps === 0) nextS = rating === 4 ? 5.5 : 1.5;
+        else nextS = Number((prev.s * (rating === 4 ? 2.6 : 1.85) * (1.15 - nextD * 0.03)).toFixed(2));
+        fsrsStore[wordId] = { s: nextS, d: Number(nextD.toFixed(2)), reps: rating === 1 ? 0 : prev.reps + 1, due: Date.now() + nextS * 86400000 };
+        try { localStorage.setItem(fsrsKey, JSON.stringify(fsrsStore)); } catch (_) {}
+
         vocabCursor += 1;
         markRoutineStep('vocab');
+        window.HarukaUX?.playSound(rating === 1 ? 'tap' : 'ok');
+        window.HarukaUX?.haptic('light');
         renderVocabCard();
-        showToast(sm2Btn.dataset.sm2 === 'easy' ? '✓ 완벽! 7일 뒤에 다시 복습해요' : (sm2Btn.dataset.sm2 === 'good' ? '내일 다시 복습할게요' : '10분 뒤에 다시 보여드릴게요'), 1600);
+        const label = rating === 1 ? 'FSRS · 10분 뒤 재복습' : `FSRS · ${Math.max(1, Math.round(nextS))}일 뒤 최적 복습`;
+        showToast(label, 1400);
+        return;
+      }
+
+      // My Voice A/B Playback
+      const myVoiceBtn = e.target.closest('[data-play-my-voice]');
+      if (myVoiceBtn) {
+        try {
+          stopAudio();
+          const a = new Audio(myVoiceBtn.dataset.playMyVoice);
+          a.play().catch(() => {});
+        } catch (_) {}
+        return;
+      }
+
+      // 3-Level Native Sentence Upgrade Modal
+      const upgBtn = e.target.closest('[data-upgrade-sentence]');
+      if (upgBtn) {
+        const sentence = upgBtn.dataset.upgradeSentence;
+        const modal = $('#upgradeModal');
+        const bodyEl = $('#upgradeBody');
+        if (modal && bodyEl && sentence) {
+          modal.classList.remove('hidden');
+          bodyEl.innerHTML = '<div class="shimmer-box"></div><div class="shimmer-box" style="margin-top:8px;"></div>';
+          const effectiveLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
+          fetch('/api/ai/upgrade', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ sentence, lang: effectiveLang, apiKey: config.apiKey || '', model: config.model || '' })
+          }).then((r) => r.json()).then((d) => {
+            if (d.error) { bodyEl.innerHTML = `<p style="color:var(--red);">${escapeHtml(d.error)}</p>`; return; }
+            const rows = [
+              { tag: '① 문법 교정', item: d.grammar },
+              { tag: '② 친한 친구 · 원어민 구어체', item: d.casual },
+              { tag: '③ 정중 · 비즈니스 버전', item: d.polite }
+            ];
+            bodyEl.innerHTML = rows.map(({ tag, item }) => item ? `
+              <div class="upgrade-card-item">
+                <div class="upgrade-card-head">
+                  <span>${tag}</span>
+                  <button class="quiet-btn btn-speak" data-text="${escapeHtml(item.text || '')}" type="button">🔊 듣기</button>
+                </div>
+                <div class="upgrade-card-text">${escapeHtml(item.text || '')}</div>
+                <div class="upgrade-card-ko">${escapeHtml(item.ko || '')}</div>
+              </div>
+            ` : '').join('') + (d.tip ? `<div class="diary-key">💡 ${escapeHtml(d.tip)}</div>` : '');
+            window.HarukaUX?.playSound('receive');
+          }).catch(() => {
+            bodyEl.innerHTML = '<p style="color:var(--red);">업그레이드 생성에 실패했어요.</p>';
+          });
+        }
         return;
       }
 
@@ -4998,6 +5119,291 @@
 
       if (e.target.closest('.btn-open-settings')) { openSettings(); return; }
     });
+
+    // ---- PART B: Photo-Talk (Gemini Vision) ----
+    const btnPhoto = $('#btnPhotoTalk');
+    const photoInp = $('#photoTalkInput');
+    if (btnPhoto && photoInp) {
+      btnPhoto.addEventListener('click', () => {
+        window.HarukaUX?.haptic('light');
+        photoInp.click();
+      });
+      photoInp.addEventListener('change', () => {
+        const file = photoInp.files && photoInp.files[0];
+        photoInp.value = '';
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 900;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              const r = Math.min(maxDim / w, maxDim / h);
+              w = Math.round(w * r);
+              h = Math.round(h * r);
+            }
+            const cv = document.createElement('canvas');
+            cv.width = w;
+            cv.height = h;
+            cv.getContext('2d').drawImage(img, 0, 0, w, h);
+            const dataUrl = cv.toDataURL('image/jpeg', 0.78);
+            const caption = ($('#chatInput')?.value || '').trim();
+            executeChatTurn({
+              displayUserText: caption || '📸 사진 공유',
+              userMessage: caption || '이 사진에 대해 자연스럽게 반응하고 질문해 줘!',
+              imageBase64: dataUrl,
+              imageMimeType: 'image/jpeg',
+              photoUrl: dataUrl,
+              inputMethod: 'text'
+            });
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // ---- PART B: Full-Screen Native Call Mode ----
+    let callTimerInt = null;
+    let callSec = 0;
+    let callSubsOn = true;
+    const openCallMode = () => {
+      closeDrawer();
+      const overlay = $('#callOverlay');
+      if (!overlay) return;
+      const p = getActivePersonaObj();
+      $('#callPartnerName').textContent = getShortPersonaName(p);
+      $('#callPartnerRole').textContent = `${getShortPersonaRole(p)} · 실시간 음성 통화`;
+      const imgUrl = getAvatarImgUrl(p);
+      if (imgUrl && $('#callAvatarImg')) $('#callAvatarImg').src = imgUrl;
+      callSec = 0;
+      $('#callTimer').textContent = '00:00';
+      clearInterval(callTimerInt);
+      callTimerInt = setInterval(() => {
+        callSec += 1;
+        const mm = String(Math.floor(callSec / 60)).padStart(2, '0');
+        const ss = String(callSec % 60).padStart(2, '0');
+        $('#callTimer').textContent = `${mm}:${ss}`;
+      }, 1000);
+      overlay.classList.remove('hidden');
+      window.HarukaUX?.playSound('receive');
+      window.HarukaUX?.haptic('medium');
+    };
+    const closeCallMode = () => {
+      clearInterval(callTimerInt);
+      callTimerInt = null;
+      stopMic({ silent: true });
+      stopAudio();
+      $('#callOverlay')?.classList.add('hidden');
+      window.HarukaUX?.haptic('light');
+    };
+    if ($('#btnOpenCallMode')) $('#btnOpenCallMode').addEventListener('click', openCallMode);
+    if ($('#btnOpenCallDrawer')) $('#btnOpenCallDrawer').addEventListener('click', openCallMode);
+    if ($('#btnCallEnd')) $('#btnCallEnd').addEventListener('click', closeCallMode);
+    if ($('#btnCallSubToggle')) {
+      $('#btnCallSubToggle').addEventListener('click', () => {
+        callSubsOn = !callSubsOn;
+        $('#callCaptionBox')?.classList.toggle('hidden', !callSubsOn);
+        $('#callSubLbl').textContent = callSubsOn ? '자막 ON' : '자막 OFF';
+      });
+    }
+    if ($('#btnCallMic')) {
+      $('#btnCallMic').addEventListener('click', () => {
+        const stage = $('#callAvatarStage');
+        const btn = $('#btnCallMic');
+        if (userWantsRecording) {
+          $('#btnMicEnd')?.click();
+          btn.classList.remove('recording');
+          stage?.classList.remove('active');
+          $('#callMicLbl').textContent = '말하기';
+          $('#callStatusPill').textContent = '● 생각 중...';
+        } else {
+          $('#btnMicToggle')?.click();
+          btn.classList.add('recording');
+          stage?.classList.add('active');
+          $('#callMicLbl').textContent = '전송하기';
+          $('#callStatusPill').textContent = '🎙️ 듣는 중...';
+        }
+      });
+    }
+
+    // ---- PART B: Daily Foreign-Language Diary & 9:16 Insta Card ----
+    let lastDiaryData = null;
+    if ($('#btnOpenDiary')) {
+      $('#btnOpenDiary').addEventListener('click', () => {
+        closeDrawer();
+        $('#diaryDate').textContent = `${new Date().toISOString().slice(0, 10)} · HARUKA V2`;
+        $('#diaryModal')?.classList.remove('hidden');
+      });
+    }
+    if ($('#btnCloseDiary')) $('#btnCloseDiary').addEventListener('click', () => $('#diaryModal')?.classList.add('hidden'));
+    if ($('#btnGenerateDiary')) {
+      $('#btnGenerateDiary').addEventListener('click', async () => {
+        const btn = $('#btnGenerateDiary');
+        const convKey = getActiveConversationKey();
+        const effectiveLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
+        const msgs = getMessages(convKey, effectiveLang)
+          .filter((m) => m.role === 'user' || m.role === 'ai')
+          .map((m) => ({ role: m.role, text: m.role === 'user' ? m.text : m.jp }));
+        if (msgs.length < 2) {
+          showToast('대화를 1~2턴 먼저 나눈 뒤 일기를 생성해 보세요!');
+          return;
+        }
+        btn.disabled = true;
+        btn.textContent = '✨ 일기 작성 중...';
+        try {
+          const resp = await fetch('/api/ai/diary', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ lang: effectiveLang, messages: msgs, apiKey: config.apiKey || '', model: config.model || '' })
+          });
+          const data = await resp.json();
+          if (!resp.ok || data.error) throw new Error(data.error || '생성 실패');
+          lastDiaryData = data;
+          $('#diaryTitle').textContent = data.title || '오늘의 회화 일기';
+          $('#diaryText').textContent = data.diaryText || '';
+          $('#diaryKo').textContent = data.diaryKo || '';
+          const kp = $('#diaryKeyPhrase');
+          if (kp && data.keyPhrase) {
+            kp.textContent = `✨ 오늘의 핵심 표현: ${data.keyPhrase}`;
+            kp.classList.remove('hidden');
+          }
+          $('#btnDownloadDiaryCard')?.classList.remove('hidden');
+          window.HarukaUX?.playSound('mission');
+          window.HarukaUX?.celebrate('confetti');
+        } catch (err) {
+          showToast(err.message || '일기 생성에 실패했어요.');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '✨ 오늘 일기 다시 쓰기';
+        }
+      });
+    }
+    if ($('#btnDownloadDiaryCard')) {
+      $('#btnDownloadDiaryCard').addEventListener('click', () => {
+        if (!lastDiaryData) return;
+        const cv = document.createElement('canvas');
+        cv.width = 1080;
+        cv.height = 1920;
+        const ctx = cv.getContext('2d');
+        const grad = ctx.createLinearGradient(0, 0, 1080, 1920);
+        grad.addColorStop(0, '#FDF2F8');
+        grad.addColorStop(0.5, '#EFF6FF');
+        grad.addColorStop(1, '#F5F3FF');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 1080, 1920);
+        // Glass Card
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+        ctx.beginPath();
+        ctx.roundRect(90, 260, 900, 1360, 56);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.98)';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        const wrapText = (text, x, y, maxW, lineH) => {
+          let line = '';
+          let cy = y;
+          for (const ch of String(text || '')) {
+            const test = line + ch;
+            if (ctx.measureText(test).width > maxW && line) {
+              ctx.fillText(line, x, cy);
+              line = ch;
+              cy += lineH;
+            } else line = test;
+          }
+          if (line) { ctx.fillText(line, x, cy); cy += lineH; }
+          return cy;
+        };
+
+        ctx.fillStyle = '#9D2A63';
+        ctx.font = '700 32px Pretendard, sans-serif';
+        ctx.fillText(`${new Date().toISOString().slice(0, 10)} · HARUKA V2 DIARY`, 155, 365);
+
+        ctx.fillStyle = '#1D1D1F';
+        ctx.font = '800 52px Pretendard, sans-serif';
+        let y = wrapText(lastDiaryData.title || '오늘의 외국어 일기', 155, 455, 770, 68);
+
+        ctx.fillStyle = '#0F172A';
+        ctx.font = '600 42px Pretendard, "Noto Sans JP", sans-serif';
+        y = wrapText(lastDiaryData.diaryText || '', 155, y + 40, 770, 66);
+
+        ctx.fillStyle = '#64748B';
+        ctx.font = '500 34px Pretendard, sans-serif';
+        y = wrapText(lastDiaryData.diaryKo || '', 155, y + 40, 770, 52);
+
+        if (lastDiaryData.keyPhrase) {
+          ctx.fillStyle = '#0369A1';
+          ctx.font = '700 34px Pretendard, sans-serif';
+          wrapText(`✨ ${lastDiaryData.keyPhrase}`, 155, Math.min(1440, y + 60), 770, 50);
+        }
+
+        ctx.fillStyle = '#94A3B8';
+        ctx.font = '700 28px Pretendard, sans-serif';
+        ctx.fillText('haruka-ai-v2.onrender.com', 155, 1560);
+
+        const a = document.createElement('a');
+        a.download = `haruka-diary-${new Date().toISOString().slice(0, 10)}.png`;
+        a.href = cv.toDataURL('image/png');
+        a.click();
+        showToast('📥 9:16 인스타 스토리 카드를 저장했어요!');
+      });
+    }
+
+    // ---- PART B: Quote / Lyrics Paste Roleplay ----
+    if ($('#btnOpenQuoteRoleplay')) {
+      $('#btnOpenQuoteRoleplay').addEventListener('click', () => {
+        closeDrawer();
+        $('#quoteModal')?.classList.remove('hidden');
+      });
+    }
+    if ($('#btnCloseQuote')) $('#btnCloseQuote').addEventListener('click', () => $('#quoteModal')?.classList.add('hidden'));
+    if ($('#btnCloseUpgrade')) $('#btnCloseUpgrade').addEventListener('click', () => $('#upgradeModal')?.classList.add('hidden'));
+    if ($('#btnStartQuoteRoleplay')) {
+      $('#btnStartQuoteRoleplay').addEventListener('click', async () => {
+        const quote = ($('#quoteInput')?.value || '').trim();
+        if (!quote) { showToast('대사나 가사를 먼저 붙여넣어 주세요!'); return; }
+        const btn = $('#btnStartQuoteRoleplay');
+        btn.disabled = true;
+        btn.textContent = '🎬 장면 생성 중...';
+        try {
+          const effectiveLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
+          const resp = await fetch('/api/ai/quote-roleplay', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ quote, lang: effectiveLang, apiKey: config.apiKey || '', model: config.model || '' })
+          });
+          const data = await resp.json();
+          if (!resp.ok || data.error) throw new Error(data.error || '생성 실패');
+          const convKey = getActiveConversationKey();
+          const exprText = Array.isArray(data.expressions) && data.expressions.length
+            ? `\n\n📌 핵심 표현:\n• ${data.expressions.join('\n• ')}`
+            : '';
+          state.conversations[convKey] = [{
+            role: 'ai',
+            jp: data.openingJp || quote,
+            reading: '',
+            ipa: '',
+            ko: `${data.openingKo || ''}${exprText}`,
+            metaTag: `🎬 ${data.sceneTitle || '대사 롤플레이'}`,
+            suggestions: []
+          }];
+          $('#quoteModal')?.classList.add('hidden');
+          $('#quoteInput').value = '';
+          await saveState();
+          renderMessages();
+          window.HarukaUX?.playSound('mission');
+          if (state.autoSpeak) speak(data.openingJp || quote, getActivePersonaObj(), effectiveLang);
+        } catch (err) {
+          showToast(err.message || '장면 생성에 실패했어요.');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '🎬 이 장면으로 롤플레이 시작';
+        }
+      });
+    }
     // Delegated image fallback (replaces inline onerror for cleaner CSP & DOM)
     document.addEventListener('error', (e) => {
       const img = e.target;

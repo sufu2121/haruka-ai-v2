@@ -4090,3 +4090,388 @@ body.user-recording .liquid-orb {
   color: var(--ink);
   line-height: 1.45;
 }
+
+
+/* ============================================================================
+ * PART A & B — Apple Spring Physics, Time Themes, 3D Holographic Tilt,
+ * Shimmer, Confetti, Photo-Talk, Call Mode, Diary Card, 3-Level Upgrade
+ * ========================================================================== */
+
+/* 1. CSS linear() Spring Curves (0KB GPU Native Apple Spring Physics) */
+:root {
+  --spring-bounce: linear(
+    0, 0.009, 0.035 2.1%, 0.141, 0.281 6.7%, 0.723 12.9%, 0.938 16.7%,
+    1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%,
+    1.129 32.8%, 1.051 39.6%, 1.017 43.1%, 0.991, 0.977 51%, 0.974 53.8%,
+    0.975 57.1%, 0.997 69.8%, 1.003 76.9%, 1.004 83.8%, 1
+  );
+  --spring-snappy: cubic-bezier(0.22, 1.18, 0.36, 1);
+}
+
+.msg-row {
+  animation: springBubbleIn 0.42s var(--spring-snappy) both;
+}
+
+@keyframes springBubbleIn {
+  0% { opacity: 0; transform: translateY(12px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.persona-pill,
+.mode-inline-cta,
+.primary-btn,
+.icon-btn,
+.photo-talk-btn {
+  transition: transform 0.28s var(--spring-snappy), background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.persona-pill:active,
+.primary-btn:active,
+.icon-btn:active,
+.photo-talk-btn:active {
+  transform: scale(0.92);
+}
+
+/* 2. Time-of-Day Liquid Glass Themes (Morning / Sunset / Midnight Dark) */
+html[data-theme="sunset"] body {
+  background: linear-gradient(180deg, #FFF7F0 0%, #FCE8DF 100%);
+}
+html[data-theme="sunset"] .liquid-orb.orb-1 {
+  background: radial-gradient(circle, rgba(253, 186, 116, 0.52) 0%, rgba(255, 237, 213, 0) 70%);
+}
+html[data-theme="sunset"] .liquid-orb.orb-2 {
+  background: radial-gradient(circle, rgba(251, 146, 160, 0.48) 0%, rgba(255, 228, 230, 0) 70%);
+}
+
+html[data-theme="midnight"] {
+  --bg: #0D111A;
+  --surface: rgba(24, 30, 44, 0.72);
+  --ink: #F1F5F9;
+  --ink-2: #94A3B8;
+  --ink-3: #64748B;
+  --accent: #F472B6;
+  --accent-soft: rgba(244, 114, 182, 0.16);
+  --line: rgba(255, 255, 255, 0.09);
+}
+
+html[data-theme="midnight"] body {
+  background: linear-gradient(180deg, #0A0E17 0%, #131A2B 100%);
+  color: var(--ink);
+}
+
+html[data-theme="midnight"] .liquid-orb.orb-1 {
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.22) 0%, rgba(15, 23, 42, 0) 70%);
+}
+html[data-theme="midnight"] .liquid-orb.orb-2 {
+  background: radial-gradient(circle, rgba(168, 85, 247, 0.22) 0%, rgba(15, 23, 42, 0) 70%);
+}
+html[data-theme="midnight"] .liquid-orb.orb-3 {
+  background: radial-gradient(circle, rgba(244, 114, 182, 0.2) 0%, rgba(15, 23, 42, 0) 70%);
+}
+html[data-theme="midnight"] .header,
+html[data-theme="midnight"] .modal-card,
+html[data-theme="midnight"] .drawer-panel,
+html[data-theme="midnight"] .mode-inline-bar,
+html[data-theme="midnight"] .msg-ai .bubble,
+html[data-theme="midnight"] .input-pill,
+html[data-theme="midnight"] .persona-pill,
+html[data-theme="midnight"] .quest-island-pill,
+html[data-theme="midnight"] .quest-island-body {
+  background: rgba(20, 26, 40, 0.72) !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: var(--ink) !important;
+}
+html[data-theme="midnight"] .persona-pill.active,
+html[data-theme="midnight"] .send-circle {
+  background: linear-gradient(135deg, #38BDF8 0%, #818CF8 100%) !important;
+  color: #0B1120 !important;
+}
+html[data-theme="midnight"] .chat-input,
+html[data-theme="midnight"] .ai-jp,
+html[data-theme="midnight"] .header-name {
+  color: #F8FAFC !important;
+}
+
+/* 3. Confetti Canvas Overlay */
+.ux-confetti-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 9999;
+  pointer-events: none;
+}
+
+/* 4. 3D Holographic Tilt Cards */
+.profile-card,
+.dating-ending {
+  transform-style: preserve-3d;
+  transition: transform 0.22s ease-out, box-shadow 0.22s ease-out;
+}
+.profile-card.holo-tilting,
+.dating-ending.holo-tilting {
+  transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+}
+
+/* 5. Shimmer Skeleton Loading */
+.shimmer-box {
+  height: 84px;
+  border-radius: 16px;
+  background: linear-gradient(110deg, rgba(226, 232, 240, 0.45) 8%, rgba(255, 255, 255, 0.9) 18%, rgba(226, 232, 240, 0.45) 33%);
+  background-size: 200% 100%;
+  animation: shimmerGlide 1.2s linear infinite;
+}
+@keyframes shimmerGlide {
+  to { background-position-x: -200%; }
+}
+
+/* 6. Photo-Talk Button + Image Thumbnail in Chat */
+.photo-talk-btn {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: linear-gradient(135deg, rgba(224, 242, 254, 0.72), rgba(243, 232, 255, 0.65));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.88rem;
+  cursor: pointer;
+  padding: 0;
+}
+.chat-photo-thumb {
+  display: block;
+  max-width: 200px;
+  max-height: 160px;
+  border-radius: 14px;
+  object-fit: cover;
+  margin-bottom: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+}
+
+/* 7. User Bubble Mini Action Row (My Voice Playback + 3-Level Upgrade + WPM Badge) */
+.user-bubble-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  margin-top: 4px;
+}
+.user-mini-btn {
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  background: rgba(255, 255, 255, 0.68);
+  backdrop-filter: blur(10px);
+  color: var(--ink-2);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 0.69rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+}
+.user-mini-btn:hover { color: var(--accent); background: rgba(255, 255, 255, 0.95); }
+.wpm-badge {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: #0369A1;
+  background: rgba(224, 242, 254, 0.82);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+/* 8. Full-Screen Native Call Mode Overlay */
+.call-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: max(36px, env(safe-area-inset-top)) 22px max(34px, env(safe-area-inset-bottom));
+  background: radial-gradient(circle at 50% 25%, #1E293B 0%, #0F172A 62%, #020617 100%);
+  color: #F8FAFC;
+  overflow: hidden;
+}
+.call-bg-glow {
+  position: absolute;
+  width: 72vmax;
+  height: 72vmax;
+  top: -15vmax;
+  background: radial-gradient(circle, rgba(244, 114, 182, 0.22) 0%, rgba(56, 189, 248, 0.16) 45%, transparent 72%);
+  filter: blur(50px);
+  pointer-events: none;
+}
+.call-top { text-align: center; z-index: 1; }
+.call-status-pill {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  background: rgba(34, 197, 94, 0.18);
+  color: #86EFAC;
+  border: 1px solid rgba(134, 239, 172, 0.3);
+}
+.call-timer {
+  margin-top: 6px;
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: rgba(248, 250, 252, 0.78);
+}
+.call-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  z-index: 1;
+  width: 100%;
+  max-width: 360px;
+}
+.call-avatar-stage {
+  position: relative;
+  width: 144px;
+  height: 144px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 18px;
+}
+.call-avatar-img {
+  width: 118px;
+  height: 118px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 3px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  z-index: 2;
+}
+.call-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(125, 211, 252, 0.35);
+  animation: callPulse 2.4s ease-out infinite;
+}
+.call-ring.r2 { animation-delay: 0.8s; border-color: rgba(244, 114, 182, 0.32); }
+.call-ring.r3 { animation-delay: 1.6s; border-color: rgba(167, 139, 250, 0.28); }
+.call-avatar-stage.active .call-ring { animation-duration: 1.15s; border-width: 2.5px; }
+@keyframes callPulse {
+  0% { transform: scale(0.84); opacity: 0.85; }
+  100% { transform: scale(1.62); opacity: 0; }
+}
+.call-name { font-size: 1.45rem; font-weight: 800; }
+.call-sub { font-size: 0.82rem; color: rgba(248, 250, 252, 0.65); margin-top: 3px; }
+.call-caption-box {
+  margin-top: 20px;
+  width: 100%;
+  padding: 14px 16px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  min-height: 76px;
+}
+.call-caption-main { font-size: 0.96rem; font-weight: 600; line-height: 1.45; }
+.call-caption-ko { font-size: 0.8rem; color: rgba(248, 250, 252, 0.72); margin-top: 5px; }
+.call-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  z-index: 1;
+}
+.call-ctrl-btn {
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.14);
+  backdrop-filter: blur(18px);
+  color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  cursor: pointer;
+  font-family: inherit;
+}
+.call-ctrl-btn span { font-size: 1.25rem; line-height: 1; }
+.call-ctrl-btn small { font-size: 0.64rem; font-weight: 700; }
+.call-ctrl-btn.mic-main {
+  width: 78px;
+  height: 78px;
+  background: linear-gradient(135deg, #38BDF8 0%, #6366F1 100%);
+  border-color: rgba(255, 255, 255, 0.5);
+  box-shadow: 0 10px 30px rgba(56, 189, 248, 0.38);
+}
+.call-ctrl-btn.mic-main.recording {
+  background: linear-gradient(135deg, #FB7185 0%, #EF4444 100%);
+  box-shadow: 0 10px 30px rgba(239, 68, 68, 0.45);
+}
+.call-ctrl-btn.hangup {
+  background: linear-gradient(135deg, #EF4444 0%, #B91C1C 100%);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+/* 9. Daily Diary & Quote Roleplay & 3-Level Upgrade */
+.diary-preview-card {
+  padding: 18px;
+  border-radius: 20px;
+  background: linear-gradient(155deg, rgba(255, 245, 251, 0.88) 0%, rgba(236, 248, 255, 0.82) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.diary-date { font-size: 0.7rem; font-weight: 800; letter-spacing: 0.08em; color: var(--accent); }
+.diary-title { font-size: 1.02rem; font-weight: 800; color: var(--ink); }
+.diary-text { font-size: 0.94rem; line-height: 1.6; color: var(--ink); font-weight: 500; }
+.diary-ko { font-size: 0.82rem; line-height: 1.5; color: var(--ink-2); }
+.diary-key {
+  margin-top: 4px;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.75);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #0369A1;
+}
+.quote-textarea {
+  width: 100%;
+  border-radius: 14px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.8);
+  padding: 11px 12px;
+  font-family: inherit;
+  font-size: 0.9rem;
+  color: var(--ink);
+  resize: vertical;
+}
+.upgrade-card-item {
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.upgrade-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.74rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+.upgrade-card-text { font-size: 0.94rem; font-weight: 700; color: var(--ink); }
+.upgrade-card-ko { font-size: 0.8rem; color: var(--ink-2); }
+.call-header-btn {
+  font-size: 0.92rem;
+}

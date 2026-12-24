@@ -78,7 +78,7 @@ const BASE_SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'X-Frame-Options': 'DENY',
   'Referrer-Policy': 'no-referrer',
-  'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()',
+  'Permissions-Policy': 'microphone=(self), camera=(self), geolocation=()',
   'Cross-Origin-Opener-Policy': 'same-origin',
   ...(IS_CLOUD ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } : {})
 };
@@ -88,8 +88,9 @@ const APP_HTML_CSP = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://fonts.googleapis.com",
   "font-src 'self' https://cdn.jsdelivr.net https://fonts.gstatic.com data:",
-  "img-src 'self' data:",
+  "img-src 'self' data: blob:",
   "media-src 'self' blob: data:",
+  "worker-src 'self'",
   "connect-src 'self'",
   "object-src 'none'",
   "base-uri 'self'",
@@ -2789,13 +2790,21 @@ Return JSON ONLY for the word/phrase "${word}" (used in sentence: "${context}"):
     if (!rl.allowed) {
       return sendJson(res, 429, { error: '대화 요청이 너무 빠릅니다. 잠시 후 다시 보내 주세요.' }, { 'Retry-After': String(rl.retryAfterSec) });
     }
-    const body = await readRequestBody(req, 512 * 1024);
+    const body = await readRequestBody(req, 2 * 1024 * 1024);
     const { apiKey, savedConfig } = resolveRequestApiKey(body);
     if (!apiKey) {
       return sendJson(res, 400, { error: 'NO_API_KEY', message: '⚙️ 설정에서 본인 Gemini API 키를 먼저 입력해 주세요.' });
     }
     const rawMsg = typeof body.userMessage === 'string' ? stripControlChars(body.userMessage, 1005) : '';
-    if (!rawMsg || rawMsg.length > 1000) {
+    let imagePart = null;
+    if (typeof body.imageBase64 === 'string' && body.imageBase64.length > 32 && body.imageBase64.length < 1800000) {
+      const mime = ['image/jpeg', 'image/png', 'image/webp'].includes(body.imageMimeType) ? body.imageMimeType : 'image/jpeg';
+      const cleanedB64 = body.imageBase64.replace(/^data:image\/[a-z]+;base64,/i, '').replace(/\s+/g, '');
+      if (/^[A-Za-z0-9+/=]+$/.test(cleanedB64)) {
+        imagePart = { inlineData: { mimeType: mime, data: cleanedB64 } };
+      }
+    }
+    if ((!rawMsg && !imagePart) || rawMsg.length > 1000) {
       return sendJson(res, 400, { error: '메시지를 1~1,000자 이내로 입력해 주세요.' });
     }
     const safetyHit = checkAllContextSafety(body, rawMsg);
@@ -2874,7 +2883,8 @@ ${modeHint}
     };
 
     const t0 = Date.now();
-    const contents = buildGeminiContents(body.history, rawMsg, null);
+    const effectiveUserText = rawMsg || (imagePart ? 'Look at this photo I just shared and react naturally with a fun follow-up question!' : '');
+    const contents = buildGeminiContents(body.history, effectiveUserText, imagePart);
     let parsedJson;
     let modelUsed;
     let tokenUsage;
@@ -2912,6 +2922,134 @@ ${modeHint}
       latencyMs: Date.now() - t0,
       tokenUsage
     });
+  }
+
+  // 3-Level Native Sentence Upgrade (Grammar / Casual Native / Polite Business)
+  if (req.method === 'POST' && pathname === '/api/ai/upgrade') {
+    const rl = checkRateLimit(ip, 'ai', 30, 60000);
+    if (!rl.allowed) return sendJson(res, 429, { error: '요청이 너무 빠릅니다.' });
+    const body = await readRequestBody(req, 64 * 1024);
+    const { apiKey, savedConfig } = resolveRequestApiKey(body);
+    if (!apiKey) return sendJson(res, 400, { error: 'NO_API_KEY' });
+    const sentence = stripControlChars(body.sentence || '', 400);
+    if (!sentence) return sendJson(res, 400, { error: '문장이 비어 있습니다.' });
+    const safetyHit = checkSafetyGuardrail(sentence);
+    if (safetyHit) return sendJson(res, 400, { error: '안전 정책상 처리할 수 없는 표현입니다.' });
+    const lang = ['ja', 'en', 'ko', 'zh', 'es'].includes(body.lang) ? body.lang : 'ja';
+    const langNames = { ja: 'Japanese', en: 'English', ko: 'Korean', zh: 'Simplified Chinese', es: 'Spanish' };
+    const preferred = resolveValidModel(body.model || savedConfig.model);
+    const attempts = [preferred, ...FAST_MODELS].filter((m, i, a) => a.indexOf(m) === i).slice(0, 2);
+    const schema = {
+      type: 'OBJECT',
+      required: ['grammar', 'casual', 'polite'],
+      properties: {
+        grammar: { type: 'OBJECT', required: ['text', 'ko'], properties: { text: { type: 'STRING' }, ko: { type: 'STRING' } } },
+        casual: { type: 'OBJECT', required: ['text', 'ko'], properties: { text: { type: 'STRING' }, ko: { type: 'STRING' } } },
+        polite: { type: 'OBJECT', required: ['text', 'ko'], properties: { text: { type: 'STRING' }, ko: { type: 'STRING' } } },
+        tip: { type: 'STRING' }
+      }
+    };
+    const { parsedJson } = await callGeminiJsonWithFailover({
+      models: attempts,
+      systemInstruction: `Rewrite the learner's ${langNames[lang]} sentence into 3 natural native levels.
+1) grammar: Clean, accurate everyday correction in ${langNames[lang]} + Korean meaning.
+2) casual: Authentic close-friend / native slang version in ${langNames[lang]} + Korean nuance.
+3) polite: Refined polite / business version in ${langNames[lang]} + Korean nuance.
+4) tip: 1 concise Korean tip on what improved.`,
+      contents: [{ role: 'user', parts: [{ text: sentence }] }],
+      responseSchema: schema,
+      temperature: 0.55,
+      maxOutputTokens: 320,
+      timeoutMs: 8000,
+      apiKey
+    });
+    return sendJson(res, 200, parsedJson || {});
+  }
+
+  // Daily Foreign-Language Diary Generator (3-line diary from today's chat)
+  if (req.method === 'POST' && pathname === '/api/ai/diary') {
+    const rl = checkRateLimit(ip, 'ai', 15, 60000);
+    if (!rl.allowed) return sendJson(res, 429, { error: '요청이 너무 빠릅니다.' });
+    const body = await readRequestBody(req, 128 * 1024);
+    const { apiKey, savedConfig } = resolveRequestApiKey(body);
+    if (!apiKey) return sendJson(res, 400, { error: 'NO_API_KEY' });
+    const lang = ['ja', 'en', 'ko', 'zh', 'es'].includes(body.lang) ? body.lang : 'ja';
+    const langNames = { ja: 'Japanese', en: 'English', ko: 'Korean', zh: 'Simplified Chinese', es: 'Spanish' };
+    const lines = Array.isArray(body.messages)
+      ? body.messages.slice(-14).map((m) => `${m.role === 'user' ? 'Me' : 'Partner'}: ${stripControlChars(m.text || '', 180)}`).join('\n')
+      : '';
+    if (!lines) return sendJson(res, 400, { error: '오늘 나눈 대화가 아직 없어요. 1~2턴 먼저 대화해 보세요!' });
+    const safetyHit = checkSafetyGuardrail(lines);
+    if (safetyHit) return sendJson(res, 400, { error: '안전 정책상 생성할 수 없습니다.' });
+    const preferred = resolveValidModel(body.model || savedConfig.model);
+    const attempts = [preferred, ...FAST_MODELS].filter((m, i, a) => a.indexOf(m) === i).slice(0, 2);
+    const schema = {
+      type: 'OBJECT',
+      required: ['title', 'diaryText', 'diaryKo', 'keyPhrase'],
+      properties: {
+        title: { type: 'STRING' },
+        diaryText: { type: 'STRING' },
+        diaryKo: { type: 'STRING' },
+        keyPhrase: { type: 'STRING' }
+      }
+    };
+    const { parsedJson } = await callGeminiJsonWithFailover({
+      models: attempts,
+      systemInstruction: `Write a warm, aesthetic 3-sentence personal daily diary entry in ${langNames[lang]} based on the user's conversation today.
+- title: Short poetic title in Korean (e.g. "도쿄 카페에서 나눈 소소한 오후")
+- diaryText: 3 natural sentences in ${langNames[lang]} (first-person diary style)
+- diaryKo: Warm Korean translation
+- keyPhrase: 1 standout native expression from the diary with Korean meaning`,
+      contents: [{ role: 'user', parts: [{ text: lines }] }],
+      responseSchema: schema,
+      temperature: 0.7,
+      maxOutputTokens: 360,
+      timeoutMs: 9000,
+      apiKey
+    });
+    return sendJson(res, 200, parsedJson || {});
+  }
+
+  // Quote / Movie / Lyrics Paste → Instant Roleplay & 3 Key Expressions
+  if (req.method === 'POST' && pathname === '/api/ai/quote-roleplay') {
+    const rl = checkRateLimit(ip, 'ai', 20, 60000);
+    if (!rl.allowed) return sendJson(res, 429, { error: '요청이 너무 빠릅니다.' });
+    const body = await readRequestBody(req, 64 * 1024);
+    const { apiKey, savedConfig } = resolveRequestApiKey(body);
+    if (!apiKey) return sendJson(res, 400, { error: 'NO_API_KEY' });
+    const quote = stripControlChars(body.quote || '', 600);
+    if (!quote) return sendJson(res, 400, { error: '대사나 가사를 입력해 주세요.' });
+    const safetyHit = checkSafetyGuardrail(quote);
+    if (safetyHit) return sendJson(res, 400, { error: '안전 정책상 처리할 수 없는 내용입니다.' });
+    const lang = ['ja', 'en', 'ko', 'zh', 'es'].includes(body.lang) ? body.lang : 'ja';
+    const langNames = { ja: 'Japanese', en: 'English', ko: 'Korean', zh: 'Simplified Chinese', es: 'Spanish' };
+    const preferred = resolveValidModel(body.model || savedConfig.model);
+    const attempts = [preferred, ...FAST_MODELS].filter((m, i, a) => a.indexOf(m) === i).slice(0, 2);
+    const schema = {
+      type: 'OBJECT',
+      required: ['sceneTitle', 'openingJp', 'openingKo', 'expressions'],
+      properties: {
+        sceneTitle: { type: 'STRING' },
+        openingJp: { type: 'STRING' },
+        openingKo: { type: 'STRING' },
+        expressions: { type: 'ARRAY', items: { type: 'STRING' } }
+      }
+    };
+    const { parsedJson } = await callGeminiJsonWithFailover({
+      models: attempts,
+      systemInstruction: `Turn the user's pasted movie/anime/song quote into an interactive ${langNames[lang]} speaking roleplay!
+- sceneTitle: Short Korean scene title
+- openingJp: 1-2 immersive in-character lines in ${langNames[lang]} inviting the user to respond
+- openingKo: Korean translation of openingJp
+- expressions: Exactly 3 useful expressions from the quote (format: "expression — Korean meaning")`,
+      contents: [{ role: 'user', parts: [{ text: quote }] }],
+      responseSchema: schema,
+      temperature: 0.7,
+      maxOutputTokens: 340,
+      timeoutMs: 9000,
+      apiKey
+    });
+    return sendJson(res, 200, parsedJson || {});
   }
 
   // Track 2: Background Coaching & Suggestions (Runs silently while user listens to AI voice!)
