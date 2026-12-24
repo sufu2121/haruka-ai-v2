@@ -158,11 +158,3 @@ window.HARUKA_V2_QUIZ = {
     }
   ]
 };
-
-window.HARUKA_V2_PRON_DRILLS = {
-  ja: ['すみません、アイスコーヒーを一つお願いします。', 'せっかく東京に来たんだから、美味しいラーメンを食べようよ。', 'お時間よろしいでしょうか？少しご相談があります。'],
-  en: ['Actually, I think that coffee shop is totally worth the wait.', 'Could you walk me through your update for this week?', 'Honestly, I really love traveling and trying local street food.'],
-  ko: ['안녕하세요, 아이스 아메리카노 한 잔 포장해 주실 수 있을까요?', '어쩐지 오늘 날씨가 유난히 따뜻하더라니 벌써 봄이네요!', '이번 주 업무 진행 상황을 간단히 공유해 드리겠습니다.'],
-  zh: ['你好，我要一杯冰美式，少冰半糖，谢谢！', '其实我每天都在用这个软件练习说中文。', '不好意思，请问去地铁站怎么走呀？'],
-  es: ['Hola, ¿me pones un café con leche para llevar, por favor?', 'Por cierto, el viaje fue largo pero realmente valió la pena.', 'Disculpa, ¿puedo pagar con tarjeta aquí?']
-};

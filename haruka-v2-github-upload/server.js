@@ -16,15 +16,19 @@ const DATA_DIR = path.join(ROOT_DIR, 'data');
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
 const ANALYTICS_FILE = path.join(DATA_DIR, 'analytics.jsonl');
 
-const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
-const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || '').trim();
-const DASHSCOPE_API_KEY = (process.env.DASHSCOPE_API_KEY || '').trim();
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim().replace(/^["']|["']$/g, '').replace(/\/+$/, '');
+const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || '').trim().replace(/^["']|["']$/g, '');
+const DASHSCOPE_API_KEY = (process.env.DASHSCOPE_API_KEY || '').trim().replace(/^["']|["']$/g, '');
 const DASHSCOPE_BASE_URL = (process.env.DASHSCOPE_BASE_URL || 'https://dashscope-intl.aliyuncs.com').trim().replace(/\/+$/, '');
-const GOOGLE_TTS_API_KEY = (process.env.GOOGLE_TTS_API_KEY || '').trim();
-const GROQ_API_KEY = (process.env.GROQ_API_KEY || '').trim();
-const AZURE_SPEECH_KEY = (process.env.AZURE_SPEECH_KEY || '').trim();
-const AZURE_SPEECH_REGION = (process.env.AZURE_SPEECH_REGION || 'koreacentral').trim();
+const GOOGLE_TTS_API_KEY = (process.env.GOOGLE_TTS_API_KEY || process.env.GOOGLE_CLOUD_TTS_API_KEY || '').trim().replace(/^["']|["']$/g, '');
+const GROQ_API_KEY = (process.env.GROQ_API_KEY || '').trim().replace(/^["']|["']$/g, '');
 const ADMIN_PIN = (process.env.ADMIN_PIN || '4123').trim();
+const ttsDiag = { lastChirp3Err: '', lastQwenErr: '' };
+
+function getEnvGeminiKey() {
+  const raw = process.env.GEMINI_API_KEY || process.env.GOOGLE_GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || '';
+  return sanitizeApiKey(String(raw).trim().replace(/^["']|["']$/g, ''));
+}
 
 // Empirically verified low-latency live models on Google Gemini API
 const FAST_MODELS = [
@@ -50,7 +54,7 @@ const DEFAULT_VOICEVOX_URL = 'http://127.0.0.1:50021';
 const DEFAULT_CONFIG = {
   apiKey: '',
   model: FAST_MODELS[0],
-  speechRate: 1.15,
+  speechRate: 1.0,
   voicevoxEnabled: true,
   voicevoxUrl: DEFAULT_VOICEVOX_URL
 };
@@ -355,7 +359,7 @@ let cachedLocalConfig = IS_CLOUD ? cloneDefault(DEFAULT_CONFIG) : (() => {
 })();
 
 function getEffectiveConfig() {
-  const envKey = sanitizeApiKey(process.env.GEMINI_API_KEY);
+  const envKey = getEnvGeminiKey();
   if (IS_CLOUD) {
     return {
       saved: cloneDefault(DEFAULT_CONFIG),
@@ -386,16 +390,17 @@ function resolveRequestApiKey(body) {
 }
 
 function buildCloudConfigPayload() {
-  const envConfigured = Boolean(sanitizeApiKey(process.env.GEMINI_API_KEY));
+  const envConfigured = Boolean(getEnvGeminiKey());
   return {
     apiKey: '',
     hasApiKey: envConfigured,
     envConfigured,
     isCloud: true,
     groqSttEnabled: Boolean(GROQ_API_KEY),
+    googleTtsEnabled: Boolean(GOOGLE_TTS_API_KEY),
     qwenTtsEnabled: Boolean(DASHSCOPE_API_KEY),
     model: FAST_MODELS[0],
-    speechRate: 1.15,
+    speechRate: 1.0,
     voicevoxEnabled: false,
     voicevoxUrl: ''
   };
@@ -1141,7 +1146,8 @@ async function synthesizeGoogleChirp3Tts(text, lang, qwenVoice, edgeVoice) {
     timeout: 8000
   });
   if (resp.statusCode < 200 || resp.statusCode >= 300) {
-    throw new Error(`Chirp3 HTTP ${resp.statusCode}`);
+    const errBody = resp.buffer.toString('utf8').slice(0, 180);
+    throw new Error(`Chirp3 HTTP ${resp.statusCode}: ${errBody}`);
   }
   const parsed = JSON.parse(resp.buffer.toString('utf8'));
   const b64 = String(parsed?.audioContent || '');
@@ -1201,7 +1207,8 @@ async function synthesizeQwenTts(text, lang, edgeVoice, requestedQwenVoice = '')
     timeout: 9000
   });
   if (resp.statusCode < 200 || resp.statusCode >= 300) {
-    throw new Error(`Qwen3-TTS HTTP ${resp.statusCode}`);
+    const errBody = resp.buffer.toString('utf8').slice(0, 180);
+    throw new Error(`Qwen3-TTS HTTP ${resp.statusCode}: ${errBody}`);
   }
   const parsed = JSON.parse(resp.buffer.toString('utf8'));
   const audioObj = parsed?.output?.audio || {};
@@ -1225,7 +1232,7 @@ async function handleTTS(req, res, parsedUrl) {
   const rawLang = parsedUrl.searchParams.get('lang') || 'ja';
   const lang = ['ja', 'en', 'zh', 'es', 'ko'].includes(rawLang) ? rawLang : 'ja';
   const speaker = String(parsedUrl.searchParams.get('speaker') || '2').replace(/[^0-9]/g, '').slice(0, 4) || '2';
-  const rate = Math.min(1.6, Math.max(0.75, Number(parsedUrl.searchParams.get('rate')) || 1.15));
+  const rate = Math.min(1.6, Math.max(0.75, Number(parsedUrl.searchParams.get('rate')) || 1.0));
   const rawVoice = String(parsedUrl.searchParams.get('voice') || '').trim();
   const rawQwenVoice = String(parsedUrl.searchParams.get('qwenVoice') || '').trim();
   const defaultVoiceMap = {
@@ -1238,7 +1245,8 @@ async function handleTTS(req, res, parsedUrl) {
   const edgeVoice = ALLOWED_EDGE_VOICES.has(rawVoice)
     ? rawVoice
     : (defaultVoiceMap[lang] || 'ja-JP-NanamiNeural');
-  const pitchHz = Math.max(-15, Math.min(15, Math.trunc(Number(parsedUrl.searchParams.get('pitch')) || 0)));
+  // Keep pitchHz at 0 to avoid artificial high-pitched/robotic Vocaloid distortion on Edge Neural voices
+  const pitchHz = 0;
   const { saved } = getEffectiveConfig();
 
   // 1) Local VOICEVOX (Japanese on desktop PC when running)
@@ -1258,9 +1266,11 @@ async function handleTTS(req, res, parsedUrl) {
     const chKey = `ch3:${lang}:${rawQwenVoice || edgeVoice}:${text}`;
     try {
       const mp3 = await fetchOrCoalesceTts(chKey, () => synthesizeGoogleChirp3Tts(text, lang, rawQwenVoice, edgeVoice));
+      ttsDiag.lastChirp3Err = '';
       return sendAudioBuffer(res, mp3, 'audio/mpeg', 'chirp3');
     } catch (err) {
-      console.error('[Chirp3 fallback]:', err.message);
+      ttsDiag.lastChirp3Err = String(err.message || '').slice(0, 160);
+      console.error('[Chirp3 fallback]:', ttsDiag.lastChirp3Err);
     }
   }
 
@@ -1271,10 +1281,12 @@ async function handleTTS(req, res, parsedUrl) {
     const qKey = `qw:${lang}:${qVoice}:${text}`;
     try {
       const audioBuf = await fetchOrCoalesceTts(qKey, () => synthesizeQwenTts(text, lang, edgeVoice, qVoice));
+      ttsDiag.lastQwenErr = '';
       const isWav = audioBuf.length >= 4 && audioBuf.slice(0, 4).toString('ascii') === 'RIFF';
       return sendAudioBuffer(res, audioBuf, isWav ? 'audio/wav' : 'audio/mpeg', 'qwen');
     } catch (err) {
-      console.error('[Qwen3-TTS fallback]:', err.message);
+      ttsDiag.lastQwenErr = String(err.message || '').slice(0, 160);
+      console.error('[Qwen3-TTS fallback]:', ttsDiag.lastQwenErr);
     }
   }
 
@@ -2273,7 +2285,18 @@ async function handleApi(req, res, parsedUrl) {
       res.writeHead(200, { ...BASE_SECURITY_HEADERS, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
       return res.end();
     }
-    return sendJson(res, 200, { ok: true, models: FAST_MODELS });
+    return sendJson(res, 200, {
+      ok: true,
+      models: FAST_MODELS,
+      envConfigured: Boolean(getEnvGeminiKey()),
+      ttsDiag: {
+        googleTtsEnabled: Boolean(GOOGLE_TTS_API_KEY),
+        qwenTtsEnabled: Boolean(DASHSCOPE_API_KEY),
+        groqSttEnabled: Boolean(GROQ_API_KEY),
+        lastChirp3Err: ttsDiag.lastChirp3Err,
+        lastQwenErr: ttsDiag.lastQwenErr
+      }
+    });
   }
 
   if (req.method === 'GET' && (pathname === '/api/stats' || pathname === '/api/stats.csv')) {
@@ -2425,136 +2448,6 @@ Return JSON ONLY for the word/phrase "${word}" (used in sentence: "${context}"):
       meaning: String(parsedJson?.meaning || '').trim(),
       example: String(parsedJson?.example || '').trim(),
       exampleTr: String(parsedJson?.exampleTr || '').trim()
-    });
-  }
-
-  if (req.method === 'POST' && pathname === '/api/pronunciation') {
-    const rl = checkRateLimit(ip, 'pron', 20, 60000);
-    if (!rl.allowed) {
-      return sendJson(res, 429, { error: '발음 채점 요청이 너무 빠릅니다. 잠시 후 다시 시도해 주세요.' }, { 'Retry-After': String(rl.retryAfterSec) });
-    }
-    const body = await readRequestBody(req, 6 * 1024 * 1024);
-    const audio = validateAndCleanAudioInput(body.audioBase64, body.audioMimeType);
-    if (!audio) return sendJson(res, 400, { error: '녹음된 오디오가 비어 있습니다.' });
-    const referenceText = stripControlChars(body.referenceText || '', 300);
-    if (!referenceText) return sendJson(res, 400, { error: '목표 문장이 필요합니다.' });
-    const lang = ['ja', 'en', 'ko', 'zh', 'es'].includes(body.lang) ? body.lang : 'ja';
-    const uiLang = ['ko', 'ja', 'en', 'zh', 'es'].includes(body.uiLang) ? body.uiLang : 'ko';
-    const uiLangNames = { ko: 'Korean', ja: 'Japanese', en: 'English', zh: 'Simplified Chinese', es: 'Spanish' };
-    const bcpMap = { ja: 'ja-JP', en: 'en-US', ko: 'ko-KR', zh: 'zh-CN', es: 'es-ES' };
-
-    // 1) Official Microsoft Azure Speech Pronunciation Assessment (Phoneme-level, WAV/PCM input when AZURE_SPEECH_KEY is set)
-    if (AZURE_SPEECH_KEY && audio.mimeType === 'audio/wav') {
-      try {
-        const pronCfg = Buffer.from(JSON.stringify({
-          ReferenceText: referenceText,
-          GradingSystem: 'HundredMark',
-          Granularity: 'Phoneme',
-          Dimension: 'Comprehensive',
-          EnableMiscue: true,
-          EnableProsodyAssessment: true
-        }), 'utf8').toString('base64');
-        const azureUrl = `https://${AZURE_SPEECH_REGION}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=${bcpMap[lang]}&format=detailed`;
-        const azResp = await requestBuffer(azureUrl, {
-          method: 'POST',
-          headers: {
-            'Ocp-Apim-Subscription-Key': AZURE_SPEECH_KEY,
-            'Content-Type': 'audio/wav; codecs=audio/pcm; samplerate=16000',
-            'Pronunciation-Assessment': pronCfg,
-            'Accept': 'application/json'
-          },
-          body: Buffer.from(audio.audioBase64, 'base64'),
-          timeout: 10000
-        });
-        if (azResp.statusCode === 200) {
-          const azJson = JSON.parse(azResp.buffer.toString('utf8'));
-          const best = azJson?.NBest?.[0];
-          const pa = best?.PronunciationAssessment || {};
-          const words = Array.isArray(best?.Words)
-            ? best.Words.map((w) => ({
-                word: String(w.Word || ''),
-                score: Math.round(Number(w.PronunciationAssessment?.AccuracyScore) || 0),
-                issue: String(w.PronunciationAssessment?.ErrorType || 'None') !== 'None' ? String(w.PronunciationAssessment.ErrorType) : ''
-              }))
-            : [];
-          return sendJson(res, 200, {
-            engine: 'azure-phoneme',
-            accuracy: Math.round(Number(pa.AccuracyScore) || 0),
-            fluency: Math.round(Number(pa.FluencyScore) || 0),
-            prosody: Math.round(Number(pa.ProsodyScore || pa.PronScore) || 0),
-            words,
-            tip: words.some((w) => w.score < 75)
-              ? '빨간색/주황색으로 표시된 단어를 천천히 또박또박 다시 발음해 보세요!'
-              : '아주 정확한 원어민급 발음이에요! 이 억양 그대로 유지해 보세요.'
-          });
-        }
-      } catch (err) {
-        console.error('[Azure Pronunciation fallback]:', err.message);
-      }
-    }
-
-    // 2) Gemini Native Audio Phoneme & Prosody Coach (0.35원/턴 · works with any browser audio/webm or audio/mp4!)
-    const { apiKey, savedConfig } = resolveRequestApiKey(body);
-    if (!apiKey) {
-      return sendJson(res, 400, { error: 'Gemini API 키가 필요합니다.' });
-    }
-    const preferred = resolveValidModel(body.model || savedConfig.model);
-    const modelChain = [preferred, ...FAST_MODELS].filter((m, idx, arr) => arr.indexOf(m) === idx);
-    const pronSchema = {
-      type: 'OBJECT',
-      required: ['accuracy', 'fluency', 'prosody', 'words', 'tip'],
-      properties: {
-        accuracy: { type: 'NUMBER' },
-        fluency: { type: 'NUMBER' },
-        prosody: { type: 'NUMBER' },
-        words: {
-          type: 'ARRAY',
-          items: {
-            type: 'OBJECT',
-            required: ['word', 'score', 'issue'],
-            properties: {
-              word: { type: 'STRING' },
-              score: { type: 'NUMBER' },
-              issue: { type: 'STRING' }
-            }
-          }
-        },
-        tip: { type: 'STRING' }
-      }
-    };
-    const pronInstruction = `You are a strict native ${uiLangNames[lang]} pronunciation & phonetics coach.
-Listen carefully to the user's audio reading the target sentence: "${referenceText}".
-Score honestly (0 to 100):
-- accuracy: phoneme & pronunciation precision
-- fluency: natural pacing and smoothness
-- prosody: pitch accent / stress / intonation
-- words: array splitting the target sentence into key words/chunks, each with { word, score (0-100), issue (concise phoneme tip in ${uiLangNames[uiLang]} if score < 80, else "") }.
-- tip: 1-2 crisp sentences in ${uiLangNames[uiLang]} giving concrete tongue/mouth/intonation advice.`;
-
-    const { parsedJson } = await callGeminiJsonWithFailover({
-      models: modelChain,
-      systemInstruction: pronInstruction,
-      contents: [{
-        role: 'user',
-        parts: [
-          { inlineData: { mimeType: audio.mimeType, data: audio.audioBase64 } },
-          { text: `Evaluate my pronunciation of: "${referenceText}"` }
-        ]
-      }],
-      responseSchema: pronSchema,
-      temperature: 0.25,
-      maxOutputTokens: 420,
-      timeoutMs: 11000,
-      apiKey
-    });
-
-    return sendJson(res, 200, {
-      engine: 'gemini-audio-coach',
-      accuracy: Math.max(0, Math.min(100, Math.round(Number(parsedJson?.accuracy) || 75))),
-      fluency: Math.max(0, Math.min(100, Math.round(Number(parsedJson?.fluency) || 75))),
-      prosody: Math.max(0, Math.min(100, Math.round(Number(parsedJson?.prosody) || 75))),
-      words: Array.isArray(parsedJson?.words) ? parsedJson.words.slice(0, 24) : [],
-      tip: String(parsedJson?.tip || '').trim()
     });
   }
 
