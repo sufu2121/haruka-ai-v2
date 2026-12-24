@@ -405,7 +405,39 @@
     return buildDefaultOpening(personaId, lang);
   }
 
+  const CERT_EXAM_LANG_MAP = { opic: 'en', ielts: 'en', jlpt: 'ja', hskk: 'zh', dele: 'es', topik: 'ko' };
+  function getCertExamLang() {
+    return CERT_EXAM_LANG_MAP[state.certExam || 'opic'] || 'en';
+  }
+
   async function pickFreshOpicQuestion(grade = state.opicGrade || 'ALL') {
+    const exam = state.certExam || 'opic';
+    if (exam !== 'opic') {
+      const targetLang = getCertExamLang();
+      const items = await ensureDbLoaded('topics');
+      const langIdxMap = { ja: 4, en: 5, ko: 6, zh: 7, es: 8 };
+      const tIdx = langIdxMap[targetLang] || 5;
+      const lvlMap = { IM: ['B', 'I'], IH: ['I'], AL: ['N'] };
+      const wantLvls = lvlMap[grade] || ['B', 'I', 'N'];
+      const valid = Array.isArray(items) ? items.filter((x) => x && x[tIdx]) : [];
+      const picked = pickUnseenItem(valid, seenOpicIds, LS_SEEN_OPIC_KEY, [
+        (x) => wantLvls.includes(x[2]) && (x[3] === 'P' || x[3] === 'B'),
+        (x) => wantLvls.includes(x[2])
+      ]);
+      if (picked) {
+        const examNames = { ielts: '🇬🇧 IELTS', jlpt: '🇯🇵 JLPT', hskk: '🇨🇳 HSKK', dele: '🇪🇸 DELE', topik: '🇰🇷 TOPIK' };
+        const sub = targetLang === 'ko' ? picked[5] : picked[6];
+        return {
+          role: 'ai',
+          jp: picked[tIdx],
+          ipa: '',
+          reading: '',
+          ko: sub || '',
+          metaTag: `🎓 ${examNames[exam] || exam.toUpperCase()} · ${grade === 'ALL' ? picked[2] : grade} · ${picked[1]}`,
+          suggestions: []
+        };
+      }
+    }
     const items = await ensureDbLoaded('opic');
     const wantGrade = ['IM', 'IH', 'AL'].includes(grade) ? grade : 'ALL';
     const picked = pickUnseenItem(items, seenOpicIds, LS_SEEN_OPIC_KEY, [
@@ -462,6 +494,12 @@
     if (!picked) return buildDefaultOpening('crisis_roleplay', lang);
     const cat = picked[1];
     const meta = CRISIS_META[cat] || ['⚡', cat];
+    const nativeMissionMap = {
+      ja: `ミッション: 「${meta[1]}」の状況に落ち着いて日本語で対応してみよう！`,
+      en: `Mission: Stay calm and handle this "${meta[1]}" situation naturally in English!`,
+      zh: `任务：冷静应对「${meta[1]}」突发情况，用中文自然沟通！`,
+      es: `Misión: Mantén la calma y resuelve esta situación ("${meta[1]}") en español!`
+    };
     return {
       role: 'ai',
       jp: picked[targetIdx],
@@ -470,7 +508,9 @@
       ko: '',
       metaTag: `⚡ ${t('crisisMode')} · ${meta[1]}`,
       crisisCategory: cat,
+      crisisMissionNative: nativeMissionMap[lang] || nativeMissionMap.en,
       crisisMission: picked[5],
+      crisisExplainKo: `상황: ${meta[1]} · 미션: ${picked[5]}`,
       suggestions: []
     };
   }
@@ -871,7 +911,7 @@
   async function openWordLookup(word, context) {
     const cleanWord = String(word || '').trim();
     if (!cleanWord) return;
-    const lang = state.mode === 'opic' ? 'en' : (state.lang || 'ja');
+    const lang = state.mode === 'opic' ? getCertExamLang() : (state.lang || 'ja');
     const uiLang = getEffectiveUiLang();
     const cacheKey = `${lang}:${uiLang}:${cleanWord.toLowerCase()}`;
 
@@ -1052,21 +1092,35 @@
     showToast('⭐ 내 표현장에 저장했어요');
   }
 
+  let phraseMaskText = false;
+  let phraseMaskKo = false;
+  let phraseAutoPlaying = false;
+
+  function stopPhraseAutoPlay() {
+    phraseAutoPlaying = false;
+    stopAudio();
+    const btn = $('#btnPlayAllPhrases');
+    if (btn) btn.textContent = '🎧 연속 듣기';
+  }
+
   function renderPhrasesList() {
     const listEl = $('#phrasesList');
     if (!listEl) return;
     document.querySelectorAll('#phrasesFilter .grade-chip').forEach((b) => {
       b.classList.toggle('active', b.dataset.plang === phrasesFilterLang);
     });
-    const filtered = phrasesFilterLang === 'ALL'
-      ? savedPhrases
-      : savedPhrases.filter((p) => p.lang === phrasesFilterLang);
+    const q = String($('#phrasesSearch')?.value || '').trim().toLowerCase();
+    const filtered = savedPhrases.filter((p) => {
+      if (phrasesFilterLang !== 'ALL' && p.lang !== phrasesFilterLang) return false;
+      if (!q) return true;
+      return `${p.text || ''} ${p.ko || ''} ${p.reading || ''}`.toLowerCase().includes(q);
+    });
 
     const exportBtn = $('#btnExportPhrases');
     if (exportBtn) exportBtn.disabled = savedPhrases.length === 0;
 
     if (!filtered.length) {
-      listEl.innerHTML = `<div class="phrase-empty">아직 저장된 표현이 없어요.<br/>대화 중 마음에 드는 문장이나 교정 예문 옆의 <strong>☆</strong> 버튼을 눌러 저장해 보세요!</div>`;
+      listEl.innerHTML = `<div class="phrase-empty">조건에 맞는 저장된 표현이 없어요.<br/>대화 중 마음에 드는 문장 옆의 <strong>☆</strong> 버튼을 눌러 저장해 보세요!</div>`;
       return;
     }
 
@@ -1080,10 +1134,10 @@
             <button class="quiet-btn btn-del-phrase" data-id="${escapeHtml(p.id)}" type="button" title="삭제">✕</button>
           </div>
         </div>
-        <div class="phrase-text">${escapeHtml(p.text)}</div>
-        ${p.ipa ? `<div class="phrase-ipa">${escapeHtml(p.ipa)}</div>` : ''}
-        ${p.reading ? `<div class="phrase-reading">${escapeHtml(p.reading)}</div>` : ''}
-        ${p.ko ? `<div class="phrase-ko">${escapeHtml(p.ko)}</div>` : ''}
+        <div class="phrase-text ${phraseMaskText ? 'masked-blur' : ''}">${escapeHtml(p.text)}</div>
+        ${p.ipa ? `<div class="phrase-ipa ${phraseMaskText ? 'masked-blur' : ''}">${escapeHtml(p.ipa)}</div>` : ''}
+        ${p.reading ? `<div class="phrase-reading ${phraseMaskText ? 'masked-blur' : ''}">${escapeHtml(p.reading)}</div>` : ''}
+        ${p.ko ? `<div class="phrase-ko ${phraseMaskKo ? 'masked-blur' : ''}">${escapeHtml(p.ko)}</div>` : ''}
       </div>
     `).join('');
   }
@@ -1096,6 +1150,7 @@
   }
 
   function closePhrasesModal() {
+    stopPhraseAutoPlay();
     $('#phrasesModal').classList.add('hidden');
   }
 
@@ -1381,10 +1436,14 @@
     const userRate = Number(config.speechRate) || 1.0;
     const baseRate = rateOverride !== null ? Number(rateOverride) : (userRate * personaCadence);
     const rate = Math.min(1.4, Math.max(0.75, baseRate || 1.0));
-    const targetLang = langOverride || (state.mode === 'opic' ? 'en' : state.lang) || 'ja';
-    const speaker = targetPersona.voicevoxSpeaker ?? 2;
-    const { edgeVoice, edgePitch } = resolvePersonaVoice(targetPersona, targetLang);
-    const qwenVoice = targetPersona?.qwenVoice || '';
+    const targetLang = langOverride || (state.mode === 'opic' ? getCertExamLang() : state.lang) || 'ja';
+    const certTeacherMap = { opic: 'en_teacher_emma', ielts: 'en_uk_teacher_eleanor', jlpt: 'teacher_haruka', hskk: 'zh_teacher_mei', dele: 'es_teacher_elena', topik: 'ko_teacher_seoyeon' };
+    const effectivePersona = (!personaOverride && state.mode === 'opic')
+      ? (getPersona(certTeacherMap[state.certExam || 'opic'], targetLang) || targetPersona)
+      : targetPersona;
+    const speaker = effectivePersona.voicevoxSpeaker ?? 2;
+    const { edgeVoice, edgePitch } = resolvePersonaVoice(effectivePersona, targetLang);
+    const qwenVoice = effectivePersona?.qwenVoice || '';
     const { isIOS, isSafari } = isAppleWebKit();
     const fmt = (isIOS || isSafari) ? 'wav' : 'ogg';
     return {
@@ -1620,7 +1679,7 @@
     }
     const sc = readLocalJson(LS_V2_SCORES_KEY);
     v2Scores = Array.isArray(sc) ? sc.slice(-60) : [];
-    refreshMissionWordsForLang(state.mode === 'opic' ? 'en' : state.lang);
+    refreshMissionWordsForLang(state.mode === 'opic' ? getCertExamLang() : state.lang);
     updateMemoryBadge();
   }
 
@@ -1799,12 +1858,133 @@
     $('#onboardingModal').classList.add('hidden');
   }
 
+  const CERT_FILTERS_BY_LANG = {
+    ja: ['전체', '🔥 슬랭/유행어', 'JLPT N5', 'JLPT N4', 'JLPT N3', 'JLPT N2', 'JLPT N1', '생활회화', '오답'],
+    en: ['전체', '🔥 슬랭/유행어', 'NGSL', 'TOEIC', 'OPIc/IELTS', '비즈니스', 'Daily', '오답'],
+    zh: ['전체', '🔥 슬랭/유행어', 'HSK 1~2', 'HSK 3', 'HSK 4', 'HSK 5', 'HSK 6', '오답'],
+    es: ['전체', '🔥 슬랭/유행어', 'DELE A1', 'DELE A2', 'DELE B1', 'DELE B2', 'DELE C1', '오답'],
+    ko: ['전체', '🔥 슬랭/유행어', 'TOPIK 1~2', 'TOPIK 3~4', 'TOPIK 5~6', '생활회화', '오답']
+  };
+  let vocabViewLang = 'ja';
+  let vocabCertFilter = '전체';
+  let vocabViewMode = 'card';
+  let vocabMask = { word: false, meaning: false, reading: false };
+  let vocabAutoRunning = false;
+  const LS_VOCAB_SRS_KEY = 'haruka_v2_vocab_srs';
+  let vocabSrsMap = readLocalJson(LS_VOCAB_SRS_KEY) || {};
+
+  function stopVocabAutoPlay() {
+    vocabAutoRunning = false;
+    stopAudio();
+    const btn = $('#btnToggleVocabAuto');
+    if (btn) btn.textContent = '▶ 자동 연속 듣기 시작';
+  }
+
+  const vocabFileCache = {};
+  let vocabListLimit = 80;
+
+  async function ensureVocabLangLoaded(lang) {
+    if (vocabFileCache[lang]) return vocabFileCache[lang];
+    try {
+      const r = await fetch(`/data/vocab-${lang}.json`);
+      if (r.ok) {
+        const arr = await r.json();
+        if (Array.isArray(arr)) {
+          vocabFileCache[lang] = arr;
+          return arr;
+        }
+      }
+    } catch (_) {}
+    vocabFileCache[lang] = [];
+    return [];
+  }
+
+  function getFilteredVocabDeck() {
+    const base = VOCAB_BY_LANG[vocabViewLang] || VOCAB_BY_LANG.ja || [];
+    const extra = vocabFileCache[vocabViewLang] || [];
+    const raw = extra.length ? [...base, ...extra] : base;
+    const q = String($('#vocabSearch')?.value || '').trim().toLowerCase();
+    return raw.filter((item) => {
+      if (vocabCertFilter === '오답') {
+        if (vocabSrsMap[item.id] !== 'again') return false;
+      } else if (vocabCertFilter !== '전체') {
+        const lvl = String(item.level || '').toLowerCase();
+        const f = vocabCertFilter.toLowerCase();
+        if (!lvl.includes(f) && !(f === 'opic/ielts' && (lvl.includes('opic') || lvl.includes('ielts')))) return false;
+      }
+      if (!q) return true;
+      return `${item.word} ${item.reading} ${item.meaning}`.toLowerCase().includes(q);
+    });
+  }
+
+  function renderVocabCertTabs() {
+    const wrap = $('#vocabCertTabs');
+    if (!wrap) return;
+    const chips = CERT_FILTERS_BY_LANG[vocabViewLang] || ['전체', '오답'];
+    if (!chips.includes(vocabCertFilter)) vocabCertFilter = '전체';
+    wrap.innerHTML = chips.map((c) => `
+      <button class="wb-cert-chip ${c === vocabCertFilter ? 'active' : ''}" data-vcert="${escapeHtml(c)}" type="button">${escapeHtml(c)}</button>
+    `).join('');
+  }
+
+  function renderVocabList() {
+    const listEl = $('#vocabFullList');
+    if (!listEl) return;
+    const deck = getFilteredVocabDeck();
+    if (!deck.length) {
+      listEl.innerHTML = `<div class="phrase-empty">이 급수/조건에 등록된 단어가 아직 없어요.<br/>다른 급수를 선택하거나 단어를 더 추가해 보세요!</div>`;
+      return;
+    }
+    const slice = deck.slice(0, vocabListLimit);
+    const moreHtml = deck.length > vocabListLimit
+      ? `<button class="quiet-btn" id="btnVocabLoadMore" style="width:100%;padding:12px;margin-top:6px;" type="button">더 보기 (${slice.length} / ${deck.length}단어)</button>`
+      : `<div class="vv-note" style="text-align:center;padding:8px 0;">총 ${deck.length}단어</div>`;
+    listEl.innerHTML = slice.map((item) => `
+      <div class="wb-row">
+        <div class="wb-row-main">
+          <div class="wb-row-top">
+            <span class="wb-row-word ${vocabMask.word ? 'masked-blur' : ''}">${escapeHtml(item.word)}</span>
+            <span class="wb-row-lvl">${escapeHtml(item.level || vocabViewLang.toUpperCase())}</span>
+          </div>
+          <div class="wb-row-reading ${vocabMask.reading ? 'masked-blur' : ''}">${escapeHtml(item.reading || '')}</div>
+          <div class="wb-row-meaning ${vocabMask.meaning ? 'masked-blur' : ''}">${escapeHtml(item.meaning || '')}</div>
+        </div>
+        <div class="wb-row-actions">
+          <button class="quiet-btn btn-wb-speak" data-word="${escapeHtml(item.word)}" type="button" title="듣기">🔊</button>
+          <button class="quiet-btn btn-wb-mission" data-word="${escapeHtml(item.word)}" type="button" title="대화 미션에 추가">🎯</button>
+        </div>
+      </div>
+    `).join('') + moreHtml;
+  }
+
   function renderVocabCard() {
-    const lang = state.mode === 'opic' ? 'en' : state.lang;
-    const deck = VOCAB_BY_LANG[lang] || VOCAB_BY_LANG.ja || [];
-    if (!deck.length) return;
+    document.querySelectorAll('#vocabLangTabs .wb-tab').forEach((b) => {
+      b.classList.toggle('active', b.dataset.vlang === vocabViewLang);
+    });
+    document.querySelectorAll('#vocabModeTabs .wb-mode-btn').forEach((b) => {
+      b.classList.toggle('active', b.dataset.vmode === vocabViewMode);
+    });
+    renderVocabCertTabs();
+    $('#vocabCardPanel')?.classList.toggle('hidden', vocabViewMode !== 'card');
+    $('#vocabListPanel')?.classList.toggle('hidden', vocabViewMode !== 'list');
+    $('#vocabAutoPanel')?.classList.toggle('hidden', vocabViewMode !== 'auto');
+
+    if (vocabViewMode === 'list') {
+      renderVocabList();
+      return;
+    }
+    const deck = getFilteredVocabDeck();
+    if (!deck.length) {
+      $('#vocabDeckBadge').textContent = vocabCertFilter;
+      $('#vocabCounter').textContent = '0 / 0';
+      $('#vocabWord').textContent = '단어 없음';
+      $('#vocabReading').textContent = '다른 급수 필터를 선택해 보세요.';
+      $('#vocabExMain').textContent = '';
+      $('#vocabExKo').textContent = '';
+      return;
+    }
     const item = deck[vocabCursor % deck.length];
-    $('#vocabDeckBadge').textContent = item.level || lang.toUpperCase();
+    $('#vocabDeckBadge').textContent = item.level || vocabViewLang.toUpperCase();
     $('#vocabCounter').textContent = `${(vocabCursor % deck.length) + 1} / ${deck.length}`;
     $('#vocabWord').textContent = item.word;
     $('#vocabReading').textContent = `${item.reading} · ${item.meaning}`;
@@ -1815,44 +1995,140 @@
 
   function openVocabModal() {
     closeDrawer();
+    vocabViewLang = state.mode === 'opic' ? getCertExamLang() : (state.lang || 'ja');
+    vocabCertFilter = '전체';
+    vocabCursor = 0;
+    vocabListLimit = 80;
     renderVocabCard();
     $('#vocabModal').classList.remove('hidden');
+    ensureVocabLangLoaded(vocabViewLang).then(() => renderVocabCard());
   }
 
   function openReportModal() {
     closeDrawer();
     const st = loadStreakData();
-    const pts = v2Scores.length >= 3
-      ? v2Scores.slice(-7).map((x) => x.score)
-      : [6.8, 7.2, 7.5, 7.9, 8.1, 8.4, 8.8];
-    const avg = (pts.reduce((a, b) => a + b, 0) / pts.length).toFixed(1);
-    const delta = (pts[pts.length - 1] - pts[0]).toFixed(1);
-    $('#reportAvgScore').textContent = `${avg} / 10`;
-    $('#reportDelta').textContent = `${Number(delta) >= 0 ? '+' : ''}${delta}점 변화`;
+    const scores = Array.isArray(v2Scores) ? v2Scores.filter((x) => x && Number.isFinite(Number(x.score))) : [];
+    const recent20 = scores.slice(-20);
+    const cutoff7 = getLocalDateKey(-6);
+    const cutoff30 = getLocalDateKey(-29);
+    const weekScores = scores.filter((x) => String(x.date || '') >= cutoff7);
+    const monthScores = scores.filter((x) => String(x.date || '') >= cutoff30);
+
+    const calcAvg = (arr) => arr.length ? (arr.reduce((s, x) => s + Number(x.score), 0) / arr.length).toFixed(1) : '0.0';
+    const avg20 = calcAvg(recent20);
+    const avg7 = calcAvg(weekScores);
+    const avg30 = calcAvg(monthScores);
+
+    $('#reportAvgScore').textContent = `${avg20} / 10`;
+    if (recent20.length >= 2) {
+      const delta = (Number(recent20[recent20.length - 1].score) - Number(recent20[0].score)).toFixed(1);
+      $('#reportDelta').textContent = `${Number(delta) >= 0 ? '+' : ''}${delta}점 (${recent20.length}턴)`;
+    } else if (recent20.length === 1) {
+      $('#reportDelta').textContent = `1턴 기록`;
+    } else {
+      $('#reportDelta').textContent = '대화 기록 없음';
+    }
+    if ($('#reportWeekAvg')) $('#reportWeekAvg').textContent = avg7;
+    if ($('#reportWeekCount')) $('#reportWeekCount').textContent = `${weekScores.length}턴 기록`;
+    if ($('#reportMonthAvg')) $('#reportMonthAvg').textContent = avg30;
+    if ($('#reportMonthCount')) $('#reportMonthCount').textContent = `${monthScores.length}턴 기록`;
     $('#reportStreak').textContent = `${st.currentStreak}일 연속`;
     $('#reportWeekTime').textContent = `이번 주 ${formatStudyDuration(getWeeklyStudySeconds())}`;
 
-    const coords = pts.map((v, idx) => {
-      const x = 18 + (idx * (284 / Math.max(1, pts.length - 1)));
-      const y = 104 - ((Math.max(4, Math.min(10, v)) - 4) / 6) * 84;
-      return [Math.round(x), Math.round(y), v];
-    });
-    const dPath = coords.map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x} ${y}`).join(' ');
-    const dots = coords.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.5" fill="#FFFFFF" stroke="#9D2A63" stroke-width="2.5"/>`).join('');
-    $('#trendSvgWrap').innerHTML = `
-      <svg viewBox="0 0 320 120" aria-label="10등급 추세선">
-        <line x1="14" y1="24" x2="306" y2="24" stroke="rgba(157,42,99,0.12)" stroke-dasharray="3 3"/>
-        <line x1="14" y1="64" x2="306" y2="64" stroke="rgba(157,42,99,0.12)" stroke-dasharray="3 3"/>
-        <line x1="14" y1="104" x2="306" y2="104" stroke="rgba(157,42,99,0.12)"/>
-        <path d="${dPath}" fill="none" stroke="#9D2A63" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-        ${dots}
-      </svg>
-    `;
+    if (recent20.length === 0) {
+      $('#trendSvgWrap').innerHTML = `<div class="vv-note" style="padding:26px 8px;text-align:center;">아직 대화 기록이 없어요.<br/>AI와 대화를 나누면 최근 20턴 실측 추세선이 자동으로 그려집니다!</div>`;
+    } else {
+      const pts = recent20.map((x) => Number(x.score));
+      const coords = pts.map((v, idx) => {
+        const x = pts.length === 1 ? 160 : (18 + (idx * (284 / (pts.length - 1))));
+        const y = 104 - ((Math.max(1, Math.min(10, v)) - 1) / 9) * 84;
+        return [Math.round(x), Math.round(y), v];
+      });
+      const dPath = coords.map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x} ${y}`).join(' ');
+      const dots = coords.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4" fill="#FFFFFF" stroke="#9D2A63" stroke-width="2.2"/>`).join('');
+      $('#trendSvgWrap').innerHTML = `
+        <svg viewBox="0 0 320 120" aria-label="최근 20턴 실측 추세선">
+          <line x1="14" y1="24" x2="306" y2="24" stroke="rgba(157,42,99,0.12)" stroke-dasharray="3 3"/>
+          <line x1="14" y1="64" x2="306" y2="64" stroke="rgba(157,42,99,0.12)" stroke-dasharray="3 3"/>
+          <line x1="14" y1="104" x2="306" y2="104" stroke="rgba(157,42,99,0.12)"/>
+          ${pts.length >= 2 ? `<path d="${dPath}" fill="none" stroke="#9D2A63" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
+          ${dots}
+        </svg>
+      `;
+    }
+
     if (savedPhrases.length) {
       $('#reportBestJp').textContent = savedPhrases[0].text;
       $('#reportBestKo').textContent = savedPhrases[0].ko || '';
+    } else {
+      $('#reportBestJp').textContent = '아직 저장된 표현이 없어요';
+      $('#reportBestKo').textContent = '대화 말풍선의 ☆ 버튼을 눌러 표현을 저장해 보세요.';
     }
     $('#reportModal').classList.remove('hidden');
+  }
+
+  // ---------- World Culture TMI O/X Silent Quiz ("진짜일까요?") ----------
+  let tmiOxState = { correct: 0, total: 0, active: null, answered: false };
+
+  async function renderNextTmiOx() {
+    const items = await ensureDbLoaded('tmi');
+    const qEl = $('#tmiOxQuestion');
+    const fbEl = $('#tmiOxFeedback');
+    const nextBtn = $('#btnNextTmiOx');
+    const btnO = $('#btnTmiOxTrue');
+    const btnX = $('#btnTmiOxFalse');
+    if (!qEl || !Array.isArray(items) || !items.length) return;
+    tmiOxState.answered = false;
+    if (fbEl) fbEl.classList.add('hidden');
+    if (nextBtn) nextBtn.classList.add('hidden');
+    if (btnO) { btnO.disabled = false; btnO.classList.remove('correct', 'wrong'); }
+    if (btnX) { btnX.disabled = false; btnX.classList.remove('correct', 'wrong'); }
+
+    const picked = items[Math.floor(Math.random() * items.length)];
+    // picked format: [id, regionCode, countryKo, titleKo, jaLine, enLine, koSummary]
+    const realCountry = String(picked[2] || '해외');
+    const titleKo = String(picked[3] || '');
+    const summaryKo = String(picked[6] || titleKo);
+    const isTrue = Math.random() < 0.55;
+    let displayCountry = realCountry;
+    if (!isTrue) {
+      const otherCountries = [...new Set(items.map((x) => String(x[2] || '')).filter((c) => c && c !== realCountry))];
+      displayCountry = otherCountries.length ? otherCountries[Math.floor(Math.random() * otherCountries.length)] : '화성';
+    }
+    tmiOxState.active = { isTrue, realCountry, displayCountry, titleKo, summaryKo };
+    if ($('#tmiOxCountryBadge')) $('#tmiOxCountryBadge').textContent = `🌍 ${displayCountry} 문화 TMI`;
+    if ($('#tmiOxScoreBadge')) $('#tmiOxScoreBadge').textContent = `정답 ${tmiOxState.correct} / ${tmiOxState.total} · 무음 OK`;
+    qEl.textContent = `진짜일까요?\n\n"${displayCountry}에서는 ${titleKo}"\n— ${summaryKo}`;
+  }
+
+  function answerTmiOx(userChoice) {
+    if (tmiOxState.answered || !tmiOxState.active) return;
+    tmiOxState.answered = true;
+    tmiOxState.total += 1;
+    const { isTrue, realCountry, titleKo, summaryKo } = tmiOxState.active;
+    const isCorrect = userChoice === isTrue;
+    if (isCorrect) tmiOxState.correct += 1;
+    const btnO = $('#btnTmiOxTrue');
+    const btnX = $('#btnTmiOxFalse');
+    if (btnO) btnO.disabled = true;
+    if (btnX) btnX.disabled = true;
+    const pickedBtn = userChoice ? btnO : btnX;
+    if (pickedBtn) pickedBtn.classList.add(isCorrect ? 'correct' : 'wrong');
+    if ($('#tmiOxScoreBadge')) $('#tmiOxScoreBadge').textContent = `정답 ${tmiOxState.correct} / ${tmiOxState.total} · 무음 OK`;
+    const fbEl = $('#tmiOxFeedback');
+    if (fbEl) {
+      fbEl.innerHTML = isTrue
+        ? `<strong>${isCorrect ? '⭕ 정답! 진짜입니다!' : '😅 아쉽지만 진짜예요!'}</strong><br/>실제로 <b>${escapeHtml(realCountry)}</b>의 문화 TMI입니다 — ${escapeHtml(titleKo)} (${escapeHtml(summaryKo)})`
+        : `<strong>${isCorrect ? '❌ 정답! 함정에 안 속았어요!' : '😅 낚였어요! 거짓입니다!'}</strong><br/>이건 <b>${escapeHtml(realCountry)}</b>의 실제 문화 TMI를 다른 나라로 바꾼 문제예요! (${escapeHtml(titleKo)})`;
+      fbEl.classList.remove('hidden');
+    }
+    if ($('#btnNextTmiOx')) $('#btnNextTmiOx').classList.remove('hidden');
+  }
+
+  function openTmiOxModal() {
+    closeDrawer();
+    $('#tmiOxModal')?.classList.remove('hidden');
+    renderNextTmiOx();
   }
 
   function openMemoryModal() {
@@ -2026,7 +2302,7 @@
   }
 
   function renderQuizCard() {
-    const lang = state.mode === 'opic' ? 'en' : (state.lang || 'ja');
+    const lang = state.mode === 'opic' ? getCertExamLang() : (state.lang || 'ja');
     const list = QUIZ_BY_LANG[lang] || QUIZ_BY_LANG.ja || [];
     if (!list.length) return;
     const q = list[quizCursor % list.length];
@@ -2131,10 +2407,11 @@
     setModeTxt('#btnOpenQuiz', 'quizMenu');
     setModeTxt('#btnOpenMemoryFromSettings', 'settingsMemoryBtn');
     setModeTxt('#modeDrawer [data-mode-action="free"]', 'freeMode');
-    setModeTxt('#modeDrawer [data-mode-action="opic_coach"]', 'opicMode');
     const opicMenuBtn = $('#modeDrawer [data-mode-action="opic_coach"]');
     if (opicMenuBtn) {
-      opicMenuBtn.classList.toggle('hidden', getEffectiveUiLang() !== 'ko');
+      opicMenuBtn.classList.remove('hidden');
+      const strong = opicMenuBtn.querySelector('.mode-text strong');
+      if (strong) strong.textContent = '자격증 선생님 모드';
     }
     setTxt('#modeDrawer .mode-sub-btn[data-mode-action="opic_random"]', t('opicRandomBtn'));
     setModeTxt('#modeDrawer [data-mode-action="dating"]', 'datingMode');
@@ -2204,8 +2481,8 @@
 
   function openLangPairModal() {
     clearHandsFreeTimers();
-    pendingMyLang = state.mode === 'opic' ? 'en' : (state.userSpeakLang || state.lang || 'ja');
-    pendingAiLang = state.mode === 'opic' ? 'en' : (state.lang || 'ja');
+    pendingMyLang = state.mode === 'opic' ? getCertExamLang() : (state.userSpeakLang || state.lang || 'ja');
+    pendingAiLang = state.mode === 'opic' ? getCertExamLang() : (state.lang || 'ja');
     renderLangPairChips();
     $('#langPairModal').classList.remove('hidden');
   }
@@ -2324,8 +2601,8 @@
     $('#headerName').textContent = getShortPersonaName(p);
     $('#headerSub').textContent = getShortPersonaRole(p);
     $('#apiDot').classList.toggle('on', Boolean(config.hasApiKey));
-    const effectiveAiLang = state.mode === 'opic' ? 'en' : state.lang;
-    const effectiveMyLang = state.mode === 'opic' ? 'en' : (state.userSpeakLang || state.lang);
+    const effectiveAiLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
+    const effectiveMyLang = state.mode === 'opic' ? getCertExamLang() : (state.userSpeakLang || state.lang);
     const lpText = $('#langPairText');
     if (lpText) {
       lpText.textContent = `${LANG_FLAG[effectiveMyLang] || '🌐'}→${LANG_FLAG[effectiveAiLang] || '🌐'}`;
@@ -2391,7 +2668,30 @@
       return;
     }
     const starterBtn = `<button class="persona-pill starter-pill" data-mode-action="random_topic" type="button">${escapeHtml(t('starterPill'))}</button>`;
-    const personaBtns = getPersonas().map((p) => {
+    const effectiveLang = state.lang || 'ja';
+    let list = getPersonas();
+    let countryBtn = '';
+    if (effectiveLang === 'en') {
+      if (!state.enCountry) {
+        state.enCountry = String(state.activePersonaId || '').startsWith('en_uk_')
+          ? 'UK'
+          : (String(state.activePersonaId || '').startsWith('en_au_') ? 'AU' : 'US');
+      }
+      const cMeta = { US: '🇺🇸 미국', UK: '🇬🇧 영국', AU: '🇦🇺 호주' };
+      countryBtn = `<button class="persona-pill country-island-btn" id="btnEnCountry" type="button">${cMeta[state.enCountry] || '🇺🇸 국가 설정'} ▴</button>`;
+      list = list.filter((p) => {
+        if (state.enCountry === 'UK') return p.id.startsWith('en_uk_');
+        if (state.enCountry === 'AU') return p.id.startsWith('en_au_');
+        return !p.id.startsWith('en_uk_') && !p.id.startsWith('en_au_');
+      });
+      document.querySelectorAll('#enCountryPopover .en-country-opt').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.enCountry === state.enCountry);
+      });
+    } else {
+      const pop = $('#enCountryPopover');
+      if (pop) pop.classList.add('hidden');
+    }
+    const personaBtns = list.map((p) => {
       const cleanName = (p.shortLabel || p.name).replace(/^[\p{Emoji}\uFE0F\u200D]+\s*/u, '');
       const imgUrl = !/^(zh|es|ko)_/.test(p.id || '') ? getAvatarImgUrl(p) : '';
       return `
@@ -2401,13 +2701,21 @@
         </button>
       `;
     }).join('');
-    $('#personaBar').innerHTML = starterBtn + personaBtns;
+    $('#personaBar').innerHTML = starterBtn + countryBtn + personaBtns;
+    const enBtn = $('#btnEnCountry');
+    if (enBtn) {
+      enBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const pop = $('#enCountryPopover');
+        if (pop) pop.classList.toggle('hidden');
+      });
+    }
   }
 
   function renderMessages() {
     const p = getActivePersonaObj();
     const convKey = getActiveConversationKey();
-    const effectiveLang = state.mode === 'opic' ? 'en' : state.lang;
+    const effectiveLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
     const msgs = getMessages(convKey, effectiveLang);
     const container = $('#chatMessages');
 
@@ -2503,7 +2811,15 @@
                     <div class="crisis-fallback-sub">실전 돌발상황 롤플레이</div>
                   </div>
                 </div>
-                ${m.crisisMission ? `<div class="crisis-mission"><strong>미션</strong>${escapeHtml(m.crisisMission)}</div>` : ''}
+                ${m.crisisMission ? `
+                  <div class="crisis-mission">
+                    <div class="crisis-mission-row">
+                      <div><strong>Mission</strong> ${escapeHtml(m.crisisMissionNative || m.crisisMission)}</div>
+                      <button class="crisis-tr-btn" data-toggle-crisis-tr="${msgIdx}" type="button">🌐 번역 보기</button>
+                    </div>
+                    <div class="crisis-tr-reveal hidden" id="crisisTr_${msgIdx}">${escapeHtml(m.crisisMission)}</div>
+                  </div>
+                ` : ''}
               </div>
             `;
           })()
@@ -2540,6 +2856,7 @@
                   ${state.showReading && m.ipa ? `<div class="ai-ipa">${escapeHtml(m.ipa)}</div>` : ''}
                   ${state.showReading && m.reading ? `<div class="ai-reading">${escapeHtml(m.reading)}</div>` : ''}
                   ${state.showMeaning && m.ko ? `<div class="ai-ko">${escapeHtml(m.ko)}</div>` : ''}
+                  ${!m.ko && m.crisisMission ? `<div style="margin-top:6px;"><button class="crisis-tr-btn" data-toggle-crisis-tr="q_${msgIdx}" type="button">🌐 상황 번역/설명 보기</button><div class="crisis-tr-reveal hidden" id="crisisTr_q_${msgIdx}">${escapeHtml(m.crisisExplainKo || m.crisisMission)}</div></div>` : ''}
                 </div>
                 ${isBlurred ? `<div class="blind-overlay"><span class="blind-pill">${escapeHtml(t('blindOverlay'))}</span></div>` : ''}
               </div>
@@ -2582,7 +2899,7 @@
       el.innerHTML = '';
       return;
     }
-    const msgs = getMessages(convKey, state.mode === 'opic' ? 'en' : state.lang);
+    const msgs = getMessages(convKey, state.mode === 'opic' ? getCertExamLang() : state.lang);
     const lastAi = [...msgs].reverse().find((m) => m.role === 'ai');
     const p = getActivePersonaObj();
     const list = (lastAi && Array.isArray(lastAi.suggestions) && lastAi.suggestions.length > 0)
@@ -2648,6 +2965,7 @@
       const payload = {
         anonId: getAnonId(),
         mode: targetMode,
+        certExam: state.certExam || 'opic',
         lang: targetLang,
         userSpeakLang: targetMode === 'opic' ? 'en' : (state.userSpeakLang || targetLang),
         uiLang: getEffectiveUiLang(),
@@ -3034,7 +3352,7 @@
     const rec = new SR();
     recognition = rec;
     const sttLangMap = { ja: 'ja-JP', en: 'en-US', zh: 'zh-CN', es: 'es-ES', ko: 'ko-KR' };
-    const strictSpeakLang = state.mode === 'opic' ? 'en' : (state.userSpeakLang || state.lang || 'ja');
+    const strictSpeakLang = state.mode === 'opic' ? getCertExamLang() : (state.userSpeakLang || state.lang || 'ja');
     rec.lang = sttLangMap[strictSpeakLang] || 'ja-JP';
     rec.continuous = true;
     rec.interimResults = true;
@@ -3149,7 +3467,7 @@
       showToast('녹음된 소리가 너무 짧아요. 조금 더 크게 말해 주세요.');
       return;
     }
-    const strictSpeakLang = state.mode === 'opic' ? 'en' : (state.userSpeakLang || state.lang || 'ja');
+    const strictSpeakLang = state.mode === 'opic' ? getCertExamLang() : (state.userSpeakLang || state.lang || 'ja');
     isTranscribing = true;
     updateMicButtons();
     try {
@@ -3281,7 +3599,7 @@
       mediaRecorder = rec;
       const actualMime = rec.mimeType || mimeType || 'audio/webm';
       const prefixSnapshot = $('#chatInput').value.trim();
-      const strictSpeakLang = state.mode === 'opic' ? 'en' : (state.userSpeakLang || state.lang || 'ja');
+      const strictSpeakLang = state.mode === 'opic' ? getCertExamLang() : (state.userSpeakLang || state.lang || 'ja');
 
       rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) audioChunks.push(e.data); };
       rec.onstop = () => {
@@ -3466,7 +3784,7 @@
     $('#profileName').textContent = p.name || '';
     $('#profileRole').textContent = p.role || '';
 
-    const effectiveLang = state.mode === 'opic' ? 'en' : state.lang;
+    const effectiveLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
     const langTagMap = { ja: '일본어 회화', en: '영어 회화', zh: '중국어 회화', es: '스페인어 회화', ko: '한국어 회화' };
     const langTag = langTagMap[effectiveLang] || effectiveLang.toUpperCase();
     const { edgeVoice } = resolvePersonaVoice(p, effectiveLang);
@@ -3693,7 +4011,7 @@
   }
 
   function prefetchActiveOpening() {
-    const effectiveLang = state.mode === 'opic' ? 'en' : state.lang;
+    const effectiveLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
     const p = getActivePersonaObj();
     const msgs = getMessages(getActiveConversationKey(), effectiveLang);
     const lastAi = [...msgs].reverse().find((m) => m.role === 'ai');
@@ -3808,7 +4126,7 @@
       if (e.target === $('#profileModal')) closeProfileModal();
     });
     $('#btnProfileVoice').addEventListener('click', () => {
-      const effectiveLang = state.mode === 'opic' ? 'en' : state.lang;
+      const effectiveLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
       const p = getActivePersonaObj();
       const msgs = getMessages(getActiveConversationKey(), effectiveLang);
       const lastAi = [...msgs].reverse().find((m) => m.role === 'ai');
@@ -3843,6 +4161,20 @@
     if ($('#btnCloseCurriculum')) $('#btnCloseCurriculum').addEventListener('click', () => $('#curriculumModal').classList.add('hidden'));
     if ($('#btnOpenQuiz')) $('#btnOpenQuiz').addEventListener('click', openQuizModal);
     if ($('#btnCloseQuiz')) $('#btnCloseQuiz').addEventListener('click', () => $('#quizModal').classList.add('hidden'));
+    if ($('#btnOpenTmiOx')) $('#btnOpenTmiOx').addEventListener('click', openTmiOxModal);
+    if ($('#btnCloseTmiOx')) $('#btnCloseTmiOx').addEventListener('click', () => $('#tmiOxModal').classList.add('hidden'));
+    if ($('#btnTmiOxTrue')) $('#btnTmiOxTrue').addEventListener('click', () => answerTmiOx(true));
+    if ($('#btnTmiOxFalse')) $('#btnTmiOxFalse').addEventListener('click', () => answerTmiOx(false));
+    if ($('#btnNextTmiOx')) $('#btnNextTmiOx').addEventListener('click', renderNextTmiOx);
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-toggle-crisis-tr]');
+      if (!btn) return;
+      const box = document.getElementById(`crisisTr_${btn.dataset.toggleCrisisTr}`);
+      if (!box) return;
+      const willShow = box.classList.contains('hidden');
+      box.classList.toggle('hidden', !willShow);
+      btn.textContent = willShow ? '🌐 번역 숨기기' : '🌐 번역 보기';
+    });
     if ($('#btnNextQuiz')) $('#btnNextQuiz').addEventListener('click', () => { quizCursor += 1; renderQuizCard(); });
     if ($('#btnOpenMemoryFromSettings')) {
       $('#btnOpenMemoryFromSettings').addEventListener('click', () => {
@@ -3896,6 +4228,35 @@
     };
     if ($('#btnAudioPause')) $('#btnAudioPause').addEventListener('click', togglePauseResumeAudio);
     if ($('#btnAudioStop')) $('#btnAudioStop').addEventListener('click', stopAudio);
+    document.querySelectorAll('#enCountryPopover .en-country-opt').forEach((opt) => {
+      opt.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const c = opt.dataset.enCountry || 'US';
+        state.enCountry = c;
+        const pop = $('#enCountryPopover');
+        if (pop) pop.classList.add('hidden');
+        const pool = getPersonas('en').filter((p) => {
+          if (c === 'UK') return p.id.startsWith('en_uk_');
+          if (c === 'AU') return p.id.startsWith('en_au_');
+          return !p.id.startsWith('en_uk_') && !p.id.startsWith('en_au_');
+        });
+        if (pool.length && !pool.some((p) => p.id === state.activePersonaId)) {
+          state.activePersonaId = pool[0].id;
+          persistState();
+          renderHeader();
+          renderMessages();
+        }
+        renderPersonaBar();
+        const names = { US: '🇺🇸 미국 성우 6명', UK: '🇬🇧 영국 런던 성우 4명', AU: '🇦🇺 호주 시드니 성우 4명' };
+        showToast(`${names[c] || c}으로 전환했어요`);
+      });
+    });
+    document.addEventListener('click', (e) => {
+      const pop = $('#enCountryPopover');
+      if (pop && !pop.classList.contains('hidden') && !pop.contains(e.target) && e.target.id !== 'btnEnCountry') {
+        pop.classList.add('hidden');
+      }
+    });
     if (questPill) {
       questPill.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -3915,7 +4276,175 @@
     if ($('#dailyRoutineBar')) questObs.observe($('#dailyRoutineBar'), { subtree: true, attributes: true, childList: true, characterData: true });
     if ($('#missionProgress')) questObs.observe($('#missionProgress'), { childList: true, characterData: true, subtree: true });
     setTimeout(syncQuestSummary, 250);
-    if ($('#btnCloseVocab')) $('#btnCloseVocab').addEventListener('click', () => $('#vocabModal').classList.add('hidden'));
+    // Unified Certification Teacher Mode Exam Selector (OPIc / IELTS / JLPT / HSKK / DELE / TOPIK)
+    const CERT_EXAM_META = {
+      opic: { lang: 'en', label: '🇺🇸 OPIc 시험관', q: "Let's start your OPIc practice! Tell me about a memorable trip you took recently—who did you go with, and what made it unforgettable?", ko: 'OPIc 실전 연습을 시작할게요! 최근 다녀온 기억에 남는 여행에 대해 누구와 갔고 왜 잊지 못할 경험이었는지 말해 보세요.' },
+      ielts: { lang: 'en', label: '🇬🇧 IELTS 시험관', q: "Welcome to IELTS Speaking! Let's begin with Part 1: Do you prefer living in a big city or a quiet town, and why?", ko: 'IELTS 스피킹 Part 1을 시작할게요! 대도시와 조용한 소도시 중 어디에 사는 것을 더 선호하고 그 이유는 무엇인가요?' },
+      jlpt: { lang: 'ja', label: '🇯🇵 JLPT 회화 코치', q: 'JLPT実践会話テストを始めましょう！最近あなたが一番興味を持っている社会や生活の話題について、理由も含めて話してみてください。', ko: 'JLPT 실전 회화 테스트를 시작할게요! 최근 가장 관심 있는 사회나 생활 주제에 대해 이유를 포함해 말해 보세요.' },
+      hskk: { lang: 'zh', label: '🇨🇳 HSKK 시험관', q: '欢迎参加HSKK口语模拟练习！请谈一谈你平时怎么缓解工作或学习的压力，并举一个具体的例子。', ko: 'HSKK 구술 모의 연습에 오신 걸 환영해요! 평소 일이나 학업 스트레스를 어떻게 푸는지 구체적인 예를 들어 말해 보세요.' },
+      dele: { lang: 'es', label: '🇪🇸 DELE 시험관', q: '¡Bienvenido a la prueba oral del DELE! Hábleme de una experiencia que le haya cambiado la forma de ver la vida.', ko: 'DELE 구술 시험 연습에 오신 걸 환영합니다! 삶을 바라보는 시각을 바꿔준 경험에 대해 이야기해 주세요.' },
+      topik: { lang: 'ko', label: '🇰🇷 TOPIK 말하기 시험관', q: 'TOPIK 말하기 모의 평가를 시작하겠습니다. 요즘 사람들이 온라인 쇼핑을 선호하는 이유와 장단점에 대해 말씀해 주세요.', ko: 'Welcome to TOPIK Speaking! Explain why people prefer online shopping today and discuss its pros and cons.' }
+    };
+    document.querySelectorAll('#certExamChips .grade-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        const exam = chip.dataset.certExam || 'opic';
+        state.certExam = exam;
+        document.querySelectorAll('#certExamChips .grade-chip').forEach((c) => c.classList.toggle('active', c.dataset.certExam === exam));
+        const info = CERT_EXAM_META[exam] || CERT_EXAM_META.opic;
+        state.lang = info.lang;
+        state.userSpeakLang = info.lang;
+        const msg = {
+          role: 'ai',
+          jp: info.q,
+          ipa: '',
+          reading: '',
+          ko: info.ko,
+          metaTag: `🎓 ${info.label}`,
+          suggestions: []
+        };
+        state.conversations.opic_coach_eva = [msg];
+        persistState();
+        renderHeader();
+        renderMessages();
+        showToast(`🎓 ${info.label} 모드로 전환했어요!`);
+        speak(msg.jp, null, info.lang);
+      });
+    });
+
+    if ($('#btnCloseVocab')) $('#btnCloseVocab').addEventListener('click', () => { stopVocabAutoPlay(); $('#vocabModal').classList.add('hidden'); });
+    if ($('#vocabLangTabs')) {
+      $('#vocabLangTabs').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-vlang]');
+        if (!b) return;
+        stopVocabAutoPlay();
+        vocabViewLang = b.dataset.vlang;
+        vocabCertFilter = '전체';
+        vocabCursor = 0;
+        vocabListLimit = 80;
+        renderVocabCard();
+        ensureVocabLangLoaded(vocabViewLang).then(() => renderVocabCard());
+      });
+    }
+    if ($('#vocabCertTabs')) {
+      $('#vocabCertTabs').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-vcert]');
+        if (!b) return;
+        stopVocabAutoPlay();
+        vocabCertFilter = b.dataset.vcert;
+        vocabCursor = 0;
+        renderVocabCard();
+      });
+    }
+    if ($('#vocabModeTabs')) {
+      $('#vocabModeTabs').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-vmode]');
+        if (!b) return;
+        stopVocabAutoPlay();
+        vocabViewMode = b.dataset.vmode;
+        renderVocabCard();
+      });
+    }
+    if ($('#vocabSearch')) $('#vocabSearch').addEventListener('input', renderVocabList);
+    const bindMaskBtn = (id, key) => {
+      const el = $(id);
+      if (!el) return;
+      el.addEventListener('click', () => {
+        vocabMask[key] = !vocabMask[key];
+        el.classList.toggle('active', vocabMask[key]);
+        renderVocabList();
+      });
+    };
+    bindMaskBtn('#btnMaskVocabWord', 'word');
+    bindMaskBtn('#btnMaskVocabMeaning', 'meaning');
+    bindMaskBtn('#btnMaskVocabReading', 'reading');
+
+    if ($('#vocabFullList')) {
+      $('#vocabFullList').addEventListener('click', (e) => {
+        if (e.target.id === 'btnVocabLoadMore') {
+          vocabListLimit += 80;
+          renderVocabList();
+          return;
+        }
+        const peek = e.target.closest('.masked-blur');
+        if (peek) { peek.classList.toggle('peeked'); return; }
+        const sp = e.target.closest('.btn-wb-speak');
+        if (sp) { speak(sp.dataset.word, null, vocabViewLang); return; }
+        const ms = e.target.closest('.btn-wb-mission');
+        if (ms) {
+          const w = ms.dataset.word;
+          if (w && !activeMissionWords.includes(w)) {
+            activeMissionWords = [w, ...activeMissionWords].slice(0, 3);
+            renderMissionBar();
+            showToast(`🎯 "${w}" 단어를 오늘 대화 미션에 넣었어요!`);
+          }
+        }
+      });
+    }
+
+    if ($('#btnToggleVocabAuto')) {
+      $('#btnToggleVocabAuto').addEventListener('click', () => {
+        if (vocabAutoRunning) { stopVocabAutoPlay(); return; }
+        const deck = getFilteredVocabDeck();
+        if (!deck.length) { showToast('재생할 단어가 없어요.'); return; }
+        vocabAutoRunning = true;
+        $('#btnToggleVocabAuto').textContent = '⏹ 자동 듣기 정지';
+        let idx = 0;
+        const playStep = () => {
+          if (!vocabAutoRunning) return;
+          const item = deck[idx % deck.length];
+          if ($('#vocabAutoWord')) $('#vocabAutoWord').textContent = item.word;
+          if ($('#vocabAutoReading')) $('#vocabAutoReading').textContent = item.reading || '';
+          if ($('#vocabAutoMeaning')) $('#vocabAutoMeaning').textContent = `${item.meaning} — ${item.exampleKo || ''}`;
+          speak(item.word, null, vocabViewLang, () => {
+            if (!vocabAutoRunning) return;
+            idx += 1;
+            setTimeout(playStep, 1200);
+          });
+        };
+        playStep();
+      });
+    }
+
+    if ($('#phrasesSearch')) $('#phrasesSearch').addEventListener('input', renderPhrasesList);
+    if ($('#btnMaskPhraseText')) {
+      $('#btnMaskPhraseText').addEventListener('click', () => {
+        phraseMaskText = !phraseMaskText;
+        $('#btnMaskPhraseText').classList.toggle('active', phraseMaskText);
+        renderPhrasesList();
+      });
+    }
+    if ($('#btnMaskPhraseKo')) {
+      $('#btnMaskPhraseKo').addEventListener('click', () => {
+        phraseMaskKo = !phraseMaskKo;
+        $('#btnMaskPhraseKo').classList.toggle('active', phraseMaskKo);
+        renderPhrasesList();
+      });
+    }
+    if ($('#phrasesList')) {
+      $('#phrasesList').addEventListener('click', (e) => {
+        const peek = e.target.closest('.masked-blur');
+        if (peek) peek.classList.toggle('peeked');
+      });
+    }
+    if ($('#btnPlayAllPhrases')) {
+      $('#btnPlayAllPhrases').addEventListener('click', () => {
+        if (phraseAutoPlaying) { stopPhraseAutoPlay(); return; }
+        const list = phrasesFilterLang === 'ALL' ? savedPhrases : savedPhrases.filter((p) => p.lang === phrasesFilterLang);
+        if (!list.length) { showToast('재생할 저장 표현이 없어요.'); return; }
+        phraseAutoPlaying = true;
+        $('#btnPlayAllPhrases').textContent = '⏹ 정지';
+        let idx = 0;
+        const nextPhrase = () => {
+          if (!phraseAutoPlaying || idx >= list.length) { stopPhraseAutoPlay(); return; }
+          const p = list[idx++];
+          speak(p.text, null, p.lang || 'ja', () => {
+            if (!phraseAutoPlaying) return;
+            setTimeout(nextPhrase, 900);
+          });
+        };
+        nextPhrase();
+      });
+    }
     if ($('#btnOpenReport')) $('#btnOpenReport').addEventListener('click', openReportModal);
     if ($('#btnCloseReport')) $('#btnCloseReport').addEventListener('click', () => $('#reportModal').classList.add('hidden'));
     if ($('#btnCloseMemory')) $('#btnCloseMemory').addEventListener('click', () => $('#memoryModal').classList.add('hidden'));
@@ -3924,13 +4453,16 @@
     if ($('#btnCloseOnboardingX')) $('#btnCloseOnboardingX').addEventListener('click', () => closeOnboardingModal(false));
 
     // Unified backdrop-click close for all V2 modals
-    for (const mid of ['#vocabModal', '#reportModal', '#planModal', '#memoryModal', '#curriculumModal', '#quizModal', '#onboardingModal']) {
+    for (const mid of ['#vocabModal', '#reportModal', '#planModal', '#memoryModal', '#curriculumModal', '#quizModal', '#tmiOxModal', '#onboardingModal']) {
       const el = $(mid);
       if (el) {
         el.addEventListener('click', (e) => {
           if (e.target === el) {
             if (mid === '#onboardingModal') closeOnboardingModal(false);
-            else el.classList.add('hidden');
+            else {
+              if (mid === '#vocabModal') stopVocabAutoPlay();
+              el.classList.add('hidden');
+            }
           }
         });
       }
@@ -3941,22 +4473,31 @@
 
     if ($('#btnVocabSpeak')) {
       $('#btnVocabSpeak').addEventListener('click', () => {
-        const lang = state.mode === 'opic' ? 'en' : state.lang;
-        const deck = VOCAB_BY_LANG[lang] || VOCAB_BY_LANG.ja || [];
-        const item = deck[vocabCursor % deck.length];
-        if (item) speak(item.example, null, lang);
+        const deck = getFilteredVocabDeck();
+        const item = deck[vocabCursor % Math.max(1, deck.length)];
+        if (item) speak(item.example || item.word, null, vocabViewLang);
       });
     }
     if ($('#btnVocabSlow')) {
       $('#btnVocabSlow').addEventListener('click', () => {
-        const lang = state.mode === 'opic' ? 'en' : state.lang;
-        const deck = VOCAB_BY_LANG[lang] || VOCAB_BY_LANG.ja || [];
-        const item = deck[vocabCursor % deck.length];
-        if (item) speak(item.example, null, lang, null, 0.75);
+        const deck = getFilteredVocabDeck();
+        const item = deck[vocabCursor % Math.max(1, deck.length)];
+        if (item) speak(item.example || item.word, null, vocabViewLang, null, 0.75);
       });
     }
+    document.querySelectorAll('#vocabModal [data-sm2]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const deck = getFilteredVocabDeck();
+        const item = deck[vocabCursor % Math.max(1, deck.length)];
+        if (item) {
+          vocabSrsMap[item.id] = btn.dataset.sm2;
+          writeLocalJson(LS_VOCAB_SRS_KEY, vocabSrsMap);
+        }
+      });
+    });
     if ($('#btnStartVocabMission')) {
       $('#btnStartVocabMission').addEventListener('click', () => {
+        stopVocabAutoPlay();
         $('#vocabModal').classList.add('hidden');
         renderMissionBar();
         showToast(`🎯 대화 속에 [${activeMissionWords.join(', ')}] 를 써보세요!`);
@@ -4316,7 +4857,7 @@
 
       const quizOpt = e.target.closest('.quiz-opt-btn');
       if (quizOpt && !quizOpt.disabled) {
-        const lang = state.mode === 'opic' ? 'en' : (state.lang || 'ja');
+        const lang = state.mode === 'opic' ? getCertExamLang() : (state.lang || 'ja');
         const list = QUIZ_BY_LANG[lang] || QUIZ_BY_LANG.ja || [];
         const q = list[quizCursor % list.length];
         const isCorrect = quizOpt.dataset.quizCorrect === '1';
@@ -4416,7 +4957,7 @@
     bind();
     await loadAll();
     syncActivePersonaForLang(state.lang);
-    refreshMissionWordsForLang(state.mode === 'opic' ? 'en' : state.lang);
+    refreshMissionWordsForLang(state.mode === 'opic' ? getCertExamLang() : state.lang);
     applyUiLang();
     renderHeader();
     renderPersonaBar();

@@ -73,16 +73,26 @@
       </div>
     </div>
 
-    <!-- In-Mode Control Strip (OPIc Grade / Culture TMI Region — shown only inside those modes) -->
+    <!-- In-Mode Control Strip (Certification Exam / Culture TMI Region — shown only inside those modes) -->
     <div class="mode-inline-wrap hidden" id="modeInlineStrip">
-      <div class="mode-inline-bar hidden" id="opicInlineBar">
-        <div class="grade-chips" id="opicGradeChips" role="group" aria-label="OPIc 목표 등급">
-          <button class="grade-chip active" data-grade="ALL" type="button">전체</button>
-          <button class="grade-chip" data-grade="IM" type="button">IM</button>
-          <button class="grade-chip" data-grade="IH" type="button">IH</button>
-          <button class="grade-chip" data-grade="AL" type="button">AL</button>
+      <div class="mode-inline-bar hidden" id="opicInlineBar" style="flex-direction:column;align-items:stretch;gap:7px;">
+        <div class="grade-chips" id="certExamChips" role="group" aria-label="국가별 자격증 선택">
+          <button class="grade-chip active" data-cert-exam="opic" type="button">🇺🇸 OPIc</button>
+          <button class="grade-chip" data-cert-exam="ielts" type="button">🇬🇧 IELTS</button>
+          <button class="grade-chip" data-cert-exam="jlpt" type="button">🇯🇵 JLPT</button>
+          <button class="grade-chip" data-cert-exam="hskk" type="button">🇨🇳 HSKK</button>
+          <button class="grade-chip" data-cert-exam="dele" type="button">🇪🇸 DELE</button>
+          <button class="grade-chip" data-cert-exam="topik" type="button">🇰🇷 TOPIK</button>
         </div>
-        <button class="mode-inline-cta" data-mode-action="opic_random" type="button">🎲 기출 출제</button>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <div class="grade-chips" id="opicGradeChips" role="group" aria-label="목표 등급">
+            <button class="grade-chip active" data-grade="ALL" type="button">전체</button>
+            <button class="grade-chip" data-grade="IM" type="button">초급/IM</button>
+            <button class="grade-chip" data-grade="IH" type="button">중급/IH</button>
+            <button class="grade-chip" data-grade="AL" type="button">고급/AL</button>
+          </div>
+          <button class="mode-inline-cta" data-mode-action="opic_random" type="button">🎲 기출 출제</button>
+        </div>
       </div>
       <div class="mode-inline-bar hidden" id="tmiInlineBar">
         <div class="grade-chips" id="tmiRegionChips" role="group" aria-label="문화 TMI 국가 선택">
@@ -94,6 +104,7 @@
           <button class="grade-chip" data-region="cn" type="button">🇨🇳</button>
         </div>
         <button class="mode-inline-cta" data-mode-action="tmi" type="button">🎲 새 TMI</button>
+        <button class="mode-inline-cta secondary" id="btnOpenTmiOx" type="button">⭕❌ OX 퀴즈</button>
       </div>
     </div>
 
@@ -140,6 +151,11 @@
     <!-- Bottom Dock: Compact Topic Chips + 6 Persona Pills + Gemini Floating Input -->
     <footer class="bottom-dock">
       <div class="dock-inner">
+        <div class="en-country-popover hidden" id="enCountryPopover" role="menu" aria-label="영어권 국가 선택">
+          <button class="en-country-opt active" data-en-country="US" type="button">🇺🇸 미국 <small>6명</small></button>
+          <button class="en-country-opt" data-en-country="UK" type="button">🇬🇧 영국 <small>4명</small></button>
+          <button class="en-country-opt" data-en-country="AU" type="button">🇦🇺 호주 <small>4명</small></button>
+        </div>
         <div class="topic-chips hidden" id="topicChips" aria-label="추천 대화 주제"></div>
         <div class="persona-bar" id="personaBar" role="tablist" aria-label="대화 상대 선택"></div>
 
@@ -275,8 +291,8 @@
           </button>
 
           <button class="mode-item toss-item" data-mode-action="opic_coach" type="button">
-            <span class="mode-icon">🎯</span>
-            <span class="mode-text"><strong>오픽 코치 모드</strong></span>
+            <span class="mode-icon">🎓</span>
+            <span class="mode-text"><strong>자격증 선생님 모드</strong></span>
             <span class="toss-chev">›</span>
           </button>
 
@@ -331,22 +347,30 @@
     </div>
   </div>
 
-  <!-- Saved Phrases Modal (내 표현장) -->
-  <div id="phrasesModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="내 표현장">
-    <div class="modal-card phrases-card">
+  <!-- Saved Phrases Modal (Full-Screen Sheet · 내 표현장) -->
+  <div id="phrasesModal" class="modal-backdrop hidden fullscreen-backdrop" role="dialog" aria-modal="true" aria-label="내 표현장">
+    <div class="modal-card phrases-card fullscreen-sheet">
       <div class="modal-head">
-        <h2>⭐ 내 표현장</h2>
+        <h2>⭐ 저장된 표현장</h2>
         <button id="btnClosePhrases" class="close-btn" type="button" aria-label="닫기">✕</button>
       </div>
-      <div class="phrases-filter" id="phrasesFilter" role="group" aria-label="언어 필터">
-        <button class="grade-chip active" data-plang="ALL" type="button">전체</button>
-        <button class="grade-chip" data-plang="ja" type="button">🇯🇵</button>
-        <button class="grade-chip" data-plang="en" type="button">🇺🇸</button>
-        <button class="grade-chip" data-plang="zh" type="button">🇨🇳</button>
-        <button class="grade-chip" data-plang="es" type="button">🇪🇸</button>
-        <button class="grade-chip" data-plang="ko" type="button">🇰🇷</button>
+      <div class="phrases-toolbar">
+        <div class="phrases-filter" id="phrasesFilter" role="group" aria-label="언어 필터">
+          <button class="grade-chip active" data-plang="ALL" type="button">전체</button>
+          <button class="grade-chip" data-plang="ja" type="button">🇯🇵</button>
+          <button class="grade-chip" data-plang="en" type="button">🇺🇸</button>
+          <button class="grade-chip" data-plang="zh" type="button">🇨🇳</button>
+          <button class="grade-chip" data-plang="es" type="button">🇪🇸</button>
+          <button class="grade-chip" data-plang="ko" type="button">🇰🇷</button>
+        </div>
+        <div class="wb-controls-row">
+          <input id="phrasesSearch" class="wb-search" type="search" placeholder="저장된 표현 검색..." autocomplete="off" />
+          <button class="wb-chip-btn" id="btnMaskPhraseText" type="button">원문 가리기</button>
+          <button class="wb-chip-btn" id="btnMaskPhraseKo" type="button">뜻 가리기</button>
+          <button class="wb-chip-btn rose" id="btnPlayAllPhrases" type="button">🎧 연속 듣기</button>
+        </div>
       </div>
-      <div class="modal-body phrases-list" id="phrasesList"></div>
+      <div class="modal-body phrases-list fullscreen-list-body" id="phrasesList"></div>
       <div class="modal-foot phrases-foot">
         <button id="btnExportPhrases" class="quiet-btn" type="button">📥 CSV 내보내기</button>
         <button id="btnDonePhrases" class="primary-btn" type="button">닫기</button>
@@ -523,39 +547,79 @@
     </div>
   </div>
 
-  <!-- V2 Screen 03: Vocabulary Book & SM-2 Review Modal -->
-  <div id="vocabModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="단어장 및 복습">
-    <div class="modal-card v2-sheet">
+  <!-- V2 Screen 03: Full-Screen 5-Language Certification & SRS Vocabulary Book -->
+  <div id="vocabModal" class="modal-backdrop hidden fullscreen-backdrop" role="dialog" aria-modal="true" aria-label="단어장 및 복습">
+    <div class="modal-card v2-sheet fullscreen-sheet">
       <div class="modal-head">
-        <h2>📚 단어장 · 복습</h2>
+        <h2>📚 5개국어 단어장</h2>
         <button id="btnCloseVocab" class="close-btn" type="button">✕</button>
       </div>
-      <div class="modal-body v2-body">
-        <div class="vocab-top-row">
-          <span class="v2-pill rose" id="vocabDeckBadge">JLPT N3</span>
-          <span class="v2-pill" id="vocabCounter">1 / 5</span>
+      <div class="wb-sticky-bar">
+        <div class="wb-lang-tabs" id="vocabLangTabs" role="tablist">
+          <button class="wb-tab active" data-vlang="ja" type="button">🇯🇵 일본어</button>
+          <button class="wb-tab" data-vlang="en" type="button">🇺🇸 영어</button>
+          <button class="wb-tab" data-vlang="zh" type="button">🇨🇳 중국어</button>
+          <button class="wb-tab" data-vlang="es" type="button">🇪🇸 스페인어</button>
+          <button class="wb-tab" data-vlang="ko" type="button">🇰🇷 한국어</button>
         </div>
-        <div class="vocab-flashcard" id="vocabFlashcard">
-          <div class="vocab-word" id="vocabWord">せっかく</div>
-          <div class="vocab-reading" id="vocabReading">셋카쿠 · 모처럼, 기껏</div>
-          <div class="vocab-ex-box">
-            <div class="vocab-ex-main" id="vocabExMain"></div>
-            <div class="vocab-ex-ko" id="vocabExKo"></div>
+        <div class="wb-cert-chips" id="vocabCertTabs" role="group" aria-label="자격증·급수 필터"></div>
+        <div class="wb-mode-tabs" id="vocabModeTabs" role="tablist">
+          <button class="wb-mode-btn active" data-vmode="card" type="button">🃏 플래시카드</button>
+          <button class="wb-mode-btn" data-vmode="list" type="button">📋 전체 단어장</button>
+          <button class="wb-mode-btn" data-vmode="auto" type="button">🎧 자동 듣기</button>
+        </div>
+      </div>
+      <div class="modal-body v2-body fullscreen-list-body">
+        <!-- Mode 1: SRS Flashcard -->
+        <div id="vocabCardPanel">
+          <div class="vocab-top-row">
+            <span class="v2-pill rose" id="vocabDeckBadge">JLPT N3</span>
+            <span class="v2-pill" id="vocabCounter">1 / 5</span>
           </div>
-          <div class="vocab-audio-row">
-            <button class="v2-pill rose clickable" id="btnVocabSpeak" type="button">🔊 원어민 발음</button>
-            <button class="v2-pill clickable" id="btnVocabSlow" type="button">0.75x 느리게</button>
+          <div class="vocab-flashcard" id="vocabFlashcard">
+            <div class="vocab-word" id="vocabWord">せっかく</div>
+            <div class="vocab-reading" id="vocabReading">셋카쿠 · 모처럼, 기껏</div>
+            <div class="vocab-ex-box">
+              <div class="vocab-ex-main" id="vocabExMain"></div>
+              <div class="vocab-ex-ko" id="vocabExKo"></div>
+            </div>
+            <div class="vocab-audio-row">
+              <button class="v2-pill rose clickable" id="btnVocabSpeak" type="button">🔊 원어민 발음</button>
+              <button class="v2-pill clickable" id="btnVocabSlow" type="button">0.75x 느리게</button>
+            </div>
+          </div>
+          <div class="sm2-row">
+            <button class="sm2-btn" data-sm2="again" type="button">몰라요 (오답)</button>
+            <button class="sm2-btn rose" data-sm2="good" type="button">애매 (1일)</button>
+            <button class="sm2-btn green" data-sm2="easy" type="button">완벽 ✓ (7일)</button>
+          </div>
+          <div class="vocab-bridge-card">
+            <div class="bridge-title">💬 외운 단어 바로 입으로 써먹기</div>
+            <div class="bridge-desc" id="vocabBridgeDesc">오늘의 단어 3개를 대화 미션으로 들고 바로 수다를 떨어보세요.</div>
+            <button id="btnStartVocabMission" class="primary-btn full" type="button">이 3단어로 AI 대화 시작 →</button>
           </div>
         </div>
-        <div class="sm2-row">
-          <button class="sm2-btn" data-sm2="again" type="button">다시 (10분)</button>
-          <button class="sm2-btn rose" data-sm2="good" type="button">애매 (1일)</button>
-          <button class="sm2-btn green" data-sm2="easy" type="button">완벽 ✓ (7일)</button>
+
+        <!-- Mode 2: Full Wordbook List + Masking Switches -->
+        <div id="vocabListPanel" class="hidden">
+          <div class="wb-controls-row">
+            <input id="vocabSearch" class="wb-search" type="search" placeholder="단어·뜻 검색..." autocomplete="off" />
+            <button class="wb-chip-btn" id="btnMaskVocabWord" type="button">단어 가리기</button>
+            <button class="wb-chip-btn" id="btnMaskVocabMeaning" type="button">뜻 가리기</button>
+            <button class="wb-chip-btn" id="btnMaskVocabReading" type="button">발음 가리기</button>
+          </div>
+          <div class="wb-list" id="vocabFullList"></div>
         </div>
-        <div class="vocab-bridge-card">
-          <div class="bridge-title">💬 외운 단어 바로 입으로 써먹기</div>
-          <div class="bridge-desc" id="vocabBridgeDesc">오늘의 단어 3개를 대화 미션으로 들고 바로 수다를 떨어보세요.</div>
-          <button id="btnStartVocabMission" class="primary-btn full" type="button">이 3단어로 AI 대화 시작 →</button>
+
+        <!-- Mode 3: Auto-Play Earphone Listening Mode -->
+        <div id="vocabAutoPanel" class="hidden">
+          <div class="wb-auto-card">
+            <div class="wb-auto-badge" id="vocabAutoBadge">🎧 지하철 이어폰 자동 암기</div>
+            <div class="vocab-word" id="vocabAutoWord">-</div>
+            <div class="vocab-reading" id="vocabAutoReading">재생 버튼을 누르면 현재 필터 단어를 연속으로 들려드려요.</div>
+            <div class="vocab-ex-ko" id="vocabAutoMeaning"></div>
+            <button id="btnToggleVocabAuto" class="primary-btn full" type="button">▶ 자동 연속 듣기 시작</button>
+          </div>
         </div>
       </div>
     </div>
@@ -569,29 +633,38 @@
         <button id="btnCloseReport" class="close-btn" type="button">✕</button>
       </div>
       <div class="modal-body v2-body">
-        <div class="report-kpis">
+        <div class="report-kpis report-kpis-3">
           <div class="report-kpi rose">
-            <span>평균 자연스러움</span>
-            <strong id="reportAvgScore">8.4 / 10</strong>
-            <small id="reportDelta">+1.2점 상승</small>
+            <span>최근 20턴 평균</span>
+            <strong id="reportAvgScore">0.0 / 10</strong>
+            <small id="reportDelta">대화 기록 없음</small>
           </div>
           <div class="report-kpi">
-            <span>연속 출석</span>
-            <strong id="reportStreak">0일 연속</strong>
-            <small id="reportWeekTime">이번 주 0분</small>
+            <span>주간 평균 (7일)</span>
+            <strong id="reportWeekAvg">0.0</strong>
+            <small id="reportWeekCount">0턴 기록</small>
           </div>
+          <div class="report-kpi">
+            <span>월간 평균 (30일)</span>
+            <strong id="reportMonthAvg">0.0</strong>
+            <small id="reportMonthCount">0턴 기록</small>
+          </div>
+        </div>
+        <div class="report-sub-row">
+          <span class="v2-pill" id="reportStreak">0일 연속</span>
+          <span class="v2-pill" id="reportWeekTime">이번 주 0분</span>
         </div>
         <div class="trend-card">
           <div class="trend-head">
-            <strong>10등급 발화 추세선</strong>
+            <strong>최근 20턴 실측 추세선</strong>
             <span class="v2-rose-txt">목표 9.0</span>
           </div>
           <div class="trend-svg-wrap" id="trendSvgWrap"></div>
         </div>
         <div class="share-preview-card">
-          <span class="v2-rose-txt small-b">오늘 건진 원어민 표현 BEST</span>
-          <div class="share-jp" id="reportBestJp">せっかく行くなら美味しいもん食べたい！</div>
-          <div class="share-ko" id="reportBestKo">모처럼 가는데 맛있는 거 먹고 싶어!</div>
+          <span class="v2-rose-txt small-b">저장한 원어민 표현 BEST</span>
+          <div class="share-jp" id="reportBestJp">아직 저장된 표현이 없어요</div>
+          <div class="share-ko" id="reportBestKo">대화 말풍선의 ☆ 버튼을 눌러 표현을 저장해 보세요.</div>
           <button id="btnShareReport" class="primary-btn full" type="button">오늘의 리포트 카드 복사하기</button>
         </div>
         <div class="magi-banner">
@@ -728,14 +801,14 @@
     </div>
   </div>
 
-  <!-- Subway Silent 4-Choice Quiz Modal (Zero API Cost!) -->
-  <div id="quizModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="지하철 무음 퀴즈">
-    <div class="modal-card v2-sheet">
+  <!-- Subway Silent 4-Choice Quiz Modal (Full-Screen Sheet, Zero API Cost!) -->
+  <div id="quizModal" class="modal-backdrop hidden fullscreen-backdrop" role="dialog" aria-modal="true" aria-label="지하철 무음 퀴즈">
+    <div class="modal-card v2-sheet fullscreen-sheet">
       <div class="modal-head">
         <h2>🚇 지하철 무음 퀴즈</h2>
         <button id="btnCloseQuiz" class="close-btn" type="button">✕</button>
       </div>
-      <div class="modal-body v2-body">
+      <div class="modal-body v2-body fullscreen-quiz-body">
         <div class="vocab-top-row">
           <span class="v2-pill rose" id="quizLangBadge">🇯🇵 일본어</span>
           <span class="v2-pill" id="quizScoreBadge">정답 0개 · 무음 OK</span>
@@ -744,6 +817,29 @@
         <div class="quiz-options" id="quizOptions"></div>
         <div class="quiz-feedback hidden" id="quizFeedback"></div>
         <button id="btnNextQuiz" class="primary-btn full hidden" type="button">다음 문제 →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- World Culture TMI O/X Silent Quiz Modal (Full-Screen Sheet!) -->
+  <div id="tmiOxModal" class="modal-backdrop hidden fullscreen-backdrop" role="dialog" aria-modal="true" aria-label="세계 문화 TMI O/X 퀴즈">
+    <div class="modal-card v2-sheet fullscreen-sheet">
+      <div class="modal-head">
+        <h2>🌍 세계 문화 TMI · 진짜일까요?</h2>
+        <button id="btnCloseTmiOx" class="close-btn" type="button">✕</button>
+      </div>
+      <div class="modal-body v2-body fullscreen-quiz-body">
+        <div class="vocab-top-row">
+          <span class="v2-pill rose" id="tmiOxCountryBadge">🌍 세계 문화</span>
+          <span class="v2-pill" id="tmiOxScoreBadge">정답 0 / 0 · 무음 OK</span>
+        </div>
+        <div class="tmi-ox-question" id="tmiOxQuestion">불러오는 중...</div>
+        <div class="tmi-ox-btns" id="tmiOxBtns">
+          <button class="tmi-ox-btn ox-o" id="btnTmiOxTrue" type="button">⭕ 진짜다!</button>
+          <button class="tmi-ox-btn ox-x" id="btnTmiOxFalse" type="button">❌ 거짓이다!</button>
+        </div>
+        <div class="quiz-feedback hidden" id="tmiOxFeedback"></div>
+        <button id="btnNextTmiOx" class="primary-btn full hidden" type="button">다음 TMI 퀴즈 →</button>
       </div>
     </div>
   </div>

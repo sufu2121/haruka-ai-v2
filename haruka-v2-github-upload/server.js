@@ -2807,7 +2807,7 @@ Return JSON ONLY for the word/phrase "${word}" (used in sentence: "${context}"):
 
     const mode = ['free', 'opic', 'crisis', 'tmi', 'dating'].includes(body.mode) ? body.mode : 'free';
     const rawLang = String(body.lang || 'ja');
-    const lang = mode === 'opic' ? 'en' : (['ja', 'en', 'zh', 'es', 'ko'].includes(rawLang) ? rawLang : 'ja');
+    const lang = ['ja', 'en', 'zh', 'es', 'ko'].includes(rawLang) ? rawLang : (mode === 'opic' ? 'en' : 'ja');
     const rawUserSpeakLang = String(body.userSpeakLang || lang);
     const userSpeakLang = ['ja', 'en', 'zh', 'es', 'ko'].includes(rawUserSpeakLang) ? rawUserSpeakLang : lang;
     const rawUiLang = String(body.uiLang || 'ko');
@@ -2827,8 +2827,17 @@ Return JSON ONLY for the word/phrase "${word}" (used in sentence: "${context}"):
       ? body.missionWords.map((w) => stripControlChars(w, 30)).filter(Boolean).slice(0, 3)
       : [];
 
+    const certExam = stripSingleLine(body.certExam || 'opic', 16).toLowerCase();
+    const certRoleMap = {
+      opic: 'You are Emma, a crisp ACTFL OPIc examiner (IM/IH/AL). React briefly and ask 1 sharp follow-up question.',
+      ielts: 'You are Eleanor, a refined British IELTS Speaking examiner (Band 6-8.5). React concisely and ask 1 Part 1/2/3 follow-up.',
+      jlpt: 'You are Haruka, a strict JLPT N5-N1 speaking & grammar examiner. Respond naturally in Japanese and ask 1 level-appropriate follow-up.',
+      hskk: 'You are Mei, an official HSKK Chinese oral examiner. Respond clearly in Mandarin and ask 1 structured follow-up question.',
+      dele: 'You are Elena, an Instituto Cervantes DELE Spanish oral examiner (A2-C1). Respond formally in Spanish and ask 1 follow-up.',
+      topik: 'You are Seoyeon, a TOPIK Speaking Korean examiner (1-6급). Respond politely in Korean and ask 1 structured follow-up question.'
+    };
     const modeHint = mode === 'opic'
-      ? 'You are Emma, a crisp OPIc examiner. React briefly and ask 1 sharp follow-up question.'
+      ? (certRoleMap[certExam] || certRoleMap.opic)
       : (mode === 'dating'
         ? `Visual-novel blind date roleplay! You are ${pName} (${pRole}). ${stripControlChars(body.datingContext || 'Warm, slightly shy, charming first blind date at a cozy cafe.', 260)} React emotionally and romantically/playfully like a real first date!`
         : (mode === 'crisis' && body.crisisContext?.missionKo
@@ -2928,7 +2937,7 @@ ${modeHint}
 
     const mode = ['free', 'opic', 'crisis', 'tmi', 'dating'].includes(body.mode) ? body.mode : 'free';
     const rawLang = String(body.lang || 'ja');
-    const lang = mode === 'opic' ? 'en' : (['ja', 'en', 'zh', 'es', 'ko'].includes(rawLang) ? rawLang : 'ja');
+    const lang = ['ja', 'en', 'zh', 'es', 'ko'].includes(rawLang) ? rawLang : (mode === 'opic' ? 'en' : 'ja');
     const rawUiLang = String(body.uiLang || 'ko');
     const uiLang = ['ko', 'ja', 'en', 'zh', 'es'].includes(rawUiLang) ? rawUiLang : 'ko';
     const level = ['beginner', 'intermediate', 'native'].includes(body.level) ? body.level : 'intermediate';
@@ -3057,7 +3066,7 @@ Evaluate the user's utterance and return JSON ONLY:
 
     const mode = ['free', 'opic', 'crisis', 'tmi', 'dating'].includes(body.mode) ? body.mode : 'free';
     const rawLang = String(body.lang || 'ja');
-    const lang = mode === 'opic' ? 'en' : (['ja', 'en', 'zh', 'es', 'ko'].includes(rawLang) ? rawLang : 'ja');
+    const lang = ['ja', 'en', 'zh', 'es', 'ko'].includes(rawLang) ? rawLang : (mode === 'opic' ? 'en' : 'ja');
     const rawUserSpeakLang = String(body.userSpeakLang || lang);
     const userSpeakLang = ['ja', 'en', 'zh', 'es', 'ko'].includes(rawUserSpeakLang) ? rawUserSpeakLang : lang;
     const rawUiLang = String(body.uiLang || 'ko');
