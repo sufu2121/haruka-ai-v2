@@ -5003,3 +5003,87 @@ html[data-theme="midnight"] .diary-line-row {
   border-color: rgba(255, 255, 255, 0.12) !important;
   color: #F1F5F9 !important;
 }
+
+
+/* ============================================================================
+ * APPLE LIQUID GLASS SHELL-FIRST + GRADIENT TEXT WIPE + INLINE AUDIO ISLAND
+ * ========================================================================== */
+
+/* 1. Shell materializes softly FIRST (0.64s) */
+@keyframes liquidShellReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(14px) scale(0.955);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* 2. Words glide left-to-right via liquid gradient alpha mask (0.85s) */
+@keyframes liquidTextReveal {
+  0% {
+    opacity: 0.15;
+    -webkit-mask-position: 100% 0;
+    mask-position: 100% 0;
+  }
+  100% {
+    opacity: 1;
+    -webkit-mask-position: 0% 0;
+    mask-position: 0% 0;
+  }
+}
+
+.msg-row:last-child,
+.msg.ai:last-child {
+  animation: liquidShellReveal 0.64s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.msg:last-child .ai-jp,
+.msg:last-child .ai-reading,
+.msg:last-child .ai-ko,
+.msg:last-child .user-bubble > div:first-child {
+  -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 44%, rgba(0, 0, 0, 0.15) 56%, transparent 66%);
+  mask-image: linear-gradient(90deg, #000 0%, #000 44%, rgba(0, 0, 0, 0.15) 56%, transparent 66%);
+  -webkit-mask-size: 260% 100%;
+  mask-size: 260% 100%;
+  animation: liquidTextReveal 0.85s 0.14s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.msg:last-child .ai-ko {
+  animation-delay: 0.24s;
+}
+
+/* 3. Inline Dynamic Island Audio Control Pill directly under AI Bubble */
+.audio-ctrl-wrap.inline-ai-island {
+  position: static !important;
+  margin: 7px 0 0 40px;
+  padding: 0;
+  display: inline-flex;
+  justify-content: flex-start;
+  transform-origin: top left;
+  opacity: 0;
+  transform: translateY(-6px) scale(0.86);
+  transition: opacity 0.32s cubic-bezier(0.16, 1, 0.3, 1), transform 0.36s cubic-bezier(0.22, 1.18, 0.36, 1);
+}
+
+.audio-ctrl-wrap.inline-ai-island.island-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.audio-ctrl-wrap.inline-ai-island .audio-ctrl-pill {
+  padding: 5px 11px;
+  gap: 7px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.92) 0%, rgba(236, 248, 255, 0.86) 55%, rgba(255, 238, 248, 0.88) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.98);
+  box-shadow: 0 8px 22px rgba(157, 42, 99, 0.12), inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+html[data-theme="midnight"] .audio-ctrl-wrap.inline-ai-island .audio-ctrl-pill {
+  background: linear-gradient(135deg, rgba(30, 41, 59, 0.92) 0%, rgba(15, 23, 42, 0.92) 100%) !important;
+  border-color: rgba(125, 211, 252, 0.28) !important;
+  color: #F1F5F9 !important;
+}

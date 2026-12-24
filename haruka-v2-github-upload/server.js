@@ -2748,8 +2748,8 @@ reading (Hiragana/Pinyin/IPA), meaning (<=30 chars in ${uiLangNames[uiLang]}), e
       contents: [{ role: 'user', parts: [{ text: word }] }],
       responseSchema: wordSchema,
       temperature: 0.15,
-      maxOutputTokens: 115,
-      timeoutMs: 4500,
+      maxOutputTokens: 220,
+      timeoutMs: 5000,
       apiKey
     });
 
@@ -2872,7 +2872,7 @@ JP: <your natural reply in ${uiLangNames[lang]}>
 ${readingLine}KO: <natural translation in ${uiLangNames[uiLang]}>`;
 
     const contents = buildGeminiContents(body.history, rawMsg, null);
-    const generationConfig = { temperature: 0.7, maxOutputTokens: 190 };
+    const generationConfig = { temperature: 0.7, maxOutputTokens: 280 };
     if (/gemini-(2\.5|3\.)/i.test(model)) {
       generationConfig.thinkingConfig = { thinkingBudget: 0 };
     }
@@ -3082,8 +3082,8 @@ newMemory: 1 short user fact in ${uiLangNames[uiLang]} or "".${memoryContext ? `
         contents,
         responseSchema: fastSchema,
         temperature: 0.7,
-        maxOutputTokens: 185,
-        timeoutMs: 5500,
+        maxOutputTokens: 300,
+        timeoutMs: 6000,
         apiKey
       }));
     } catch (err) {
@@ -3147,8 +3147,8 @@ newMemory: 1 short user fact in ${uiLangNames[uiLang]} or "".${memoryContext ? `
       contents: [{ role: 'user', parts: [{ text: sentence }] }],
       responseSchema: schema,
       temperature: 0.4,
-      maxOutputTokens: 210,
-      timeoutMs: 5500,
+      maxOutputTokens: 380,
+      timeoutMs: 6000,
       apiKey
     });
     if (parsedJson?.grammar) {
@@ -3285,8 +3285,8 @@ newMemory: 1 short user fact in ${uiLangNames[uiLang]} or "".${memoryContext ? `
       contents: [{ role: 'user', parts: [{ text: promptText }] }],
       responseSchema: { type: 'OBJECT', required: coachReq, properties: coachProps },
       temperature: 0.35,
-      maxOutputTokens: 240,
-      timeoutMs: 5500,
+      maxOutputTokens: 480,
+      timeoutMs: 6500,
       apiKey
     });
 

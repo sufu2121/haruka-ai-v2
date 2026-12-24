@@ -1374,24 +1374,43 @@
   // ---------- TTS (Race-Condition Proof: VOICEVOX -> Google TTS -> Browser) ----------
   let isAudioPaused = false;
 
+  let audioIslandHideTimer = null;
+  let lastAudioStateMode = 'idle';
+
+  function dockAudioIslandToLastAi() {
+    const bar = $('#audioCtrlBar');
+    if (!bar) return;
+    const aiMsgs = document.querySelectorAll('#chatMessages .msg.ai');
+    const lastAi = aiMsgs.length ? aiMsgs[aiMsgs.length - 1] : null;
+    if (lastAi) {
+      bar.classList.add('inline-ai-island');
+      lastAi.appendChild(bar);
+    } else {
+      bar.classList.remove('inline-ai-island');
+      document.querySelector('.app')?.appendChild(bar);
+    }
+  }
+
   function syncAudioControlBar(stateMode) {
     const bar = $('#audioCtrlBar');
     const st = $('#audioCtrlStatus');
     const btnPause = $('#btnAudioPause');
+    lastAudioStateMode = stateMode || 'idle';
     if (!bar) return;
-    if (stateMode === 'playing') {
-      isAudioPaused = false;
+    clearTimeout(audioIslandHideTimer);
+    if (stateMode === 'playing' || stateMode === 'paused') {
+      isAudioPaused = stateMode === 'paused';
+      dockAudioIslandToLastAi();
       bar.classList.remove('hidden');
-      if (st) st.textContent = '🔊 재생 중';
-      if (btnPause) btnPause.textContent = '⏸ 일시정지';
-    } else if (stateMode === 'paused') {
-      isAudioPaused = true;
-      bar.classList.remove('hidden');
-      if (st) st.textContent = '⏸ 일시정지됨';
-      if (btnPause) btnPause.textContent = '▶ 이어듣기';
+      requestAnimationFrame(() => bar.classList.add('island-open'));
+      if (st) st.textContent = stateMode === 'playing' ? '🔊 재생 중' : '⏸ 일시정지됨';
+      if (btnPause) btnPause.textContent = stateMode === 'playing' ? '⏸ 일시정지' : '▶ 이어듣기';
     } else {
       isAudioPaused = false;
-      bar.classList.add('hidden');
+      bar.classList.remove('island-open');
+      audioIslandHideTimer = setTimeout(() => {
+        if (lastAudioStateMode === 'idle') bar.classList.add('hidden');
+      }, 300);
     }
   }
 
@@ -2965,9 +2984,19 @@
       `;
     }
 
+    const activeAudioBar = $('#audioCtrlBar');
+    if (activeAudioBar && container && container.contains(activeAudioBar)) {
+      document.querySelector('.app')?.appendChild(activeAudioBar);
+    }
     container.innerHTML = html;
+    if (lastAudioStateMode === 'playing' || lastAudioStateMode === 'paused') {
+      dockAudioIslandToLastAi();
+    }
     const scroller = $('#chatScroll');
-    scroller.scrollTop = scroller.scrollHeight;
+    if (scroller) {
+      try { scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'smooth' }); }
+      catch (_) { scroller.scrollTop = scroller.scrollHeight; }
+    }
     $('#btnSend').disabled = Boolean(sendingPersonaId);
     renderTopicChips();
   }
@@ -5597,6 +5626,14 @@
     if ($('#btnGenerateDiary')) $('#btnGenerateDiary').addEventListener('click', () => runDiaryRequest(false));
     if ($('#btnDiaryFromChat')) $('#btnDiaryFromChat').addEventListener('click', () => runDiaryRequest(true));
     if ($('#btnCloseUpgrade')) $('#btnCloseUpgrade').addEventListener('click', () => $('#upgradeModal')?.classList.add('hidden'));
+    document.addEventListener('click', (e) => {
+      const upg = $('#upgradeModal');
+      if (!upg || upg.classList.contains('hidden')) return;
+      const card = upg.querySelector('.word-pop-card');
+      if (card && !card.contains(e.target) && !e.target.closest('[data-upgrade-sentence]')) {
+        upg.classList.add('hidden');
+      }
+    });
     if ($('#btnDownloadDiaryCard')) {
       $('#btnDownloadDiaryCard').addEventListener('click', () => {
         if (!lastDiaryData) return;
