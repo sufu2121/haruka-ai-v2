@@ -694,11 +694,12 @@ body.user-recording .liquid-orb {
   padding: 4px 0;
 }
 
-/* Bottom Dock — Liquid Glass */
+/* Bottom Dock — Floating Translucent Liquid Glass */
 .bottom-dock {
   flex-shrink: 0;
-  padding: 6px 16px 12px;
-  background: linear-gradient(to top, rgba(242, 245, 250, 0.88) 72%, rgba(242, 245, 250, 0));
+  padding: 4px 16px 12px;
+  background: transparent;
+  pointer-events: none;
 }
 
 .dock-inner {
@@ -707,6 +708,7 @@ body.user-recording .liquid-orb {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  pointer-events: auto;
 }
 
 .topic-chips {
@@ -810,22 +812,28 @@ body.user-recording .liquid-orb {
   display: flex;
   align-items: center;
   gap: 6px;
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.82) 0%, rgba(248, 252, 255, 0.72) 100%);
-  backdrop-filter: blur(32px) saturate(200%);
-  -webkit-backdrop-filter: blur(32px) saturate(200%);
-  border: 1px solid rgba(255, 255, 255, 0.95);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.52) 0%, rgba(240, 249, 255, 0.38) 55%, rgba(253, 242, 248, 0.44) 100%);
+  backdrop-filter: blur(26px) saturate(210%);
+  -webkit-backdrop-filter: blur(26px) saturate(210%);
+  border: 1px solid rgba(255, 255, 255, 0.86);
   box-shadow:
-    0 12px 34px rgba(15, 23, 42, 0.075),
-    0 2px 6px rgba(15, 23, 42, 0.03),
-    inset 0 1.5px 0 rgba(255, 255, 255, 1);
+    0 14px 36px rgba(15, 23, 42, 0.09),
+    0 3px 10px rgba(56, 189, 248, 0.08),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.35);
   border-radius: 999px;
   padding: 4px 6px 4px 14px;
-  transition: box-shadow 0.2s, border-color 0.2s;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease, border-color 0.2s ease, background 0.2s ease;
 }
 
 .input-pill:focus-within {
-  border-color: rgba(0, 122, 255, 0.45);
-  box-shadow: 0 10px 32px rgba(0, 122, 255, 0.12), 0 0 0 3px rgba(0, 122, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  transform: translateY(-2px);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.68) 0%, rgba(240, 249, 255, 0.54) 100%);
+  border-color: rgba(125, 211, 252, 0.72);
+  box-shadow:
+    0 16px 40px rgba(14, 165, 233, 0.14),
+    0 0 0 3px rgba(56, 189, 248, 0.14),
+    inset 0 1.5px 0 rgba(255, 255, 255, 1);
 }
 
 .chat-input {
@@ -1201,13 +1209,16 @@ body.user-recording .liquid-orb {
   max-height: 90dvh;
   display: flex;
   flex-direction: column;
-  background: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(36px) saturate(200%);
-  -webkit-backdrop-filter: blur(36px) saturate(200%);
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  border-radius: 24px;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.74) 0%, rgba(244, 250, 255, 0.66) 55%, rgba(255, 245, 251, 0.72) 100%);
+  backdrop-filter: blur(40px) saturate(220%);
+  -webkit-backdrop-filter: blur(40px) saturate(220%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  border-radius: 26px;
   overflow: hidden;
-  box-shadow: 0 24px 64px rgba(15, 23, 42, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  box-shadow:
+    0 28px 70px rgba(15, 23, 42, 0.16),
+    0 4px 16px rgba(56, 189, 248, 0.06),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.98);
 }
 
 .modal-head {
@@ -1327,21 +1338,29 @@ body.user-recording .liquid-orb {
 }
 
 .silence-chip {
-  border: 1px solid rgba(15, 23, 42, 0.1);
-  background: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.72) 0%, rgba(232, 246, 255, 0.52) 100%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.95);
   color: var(--ink-2);
-  padding: 4px 9px;
+  padding: 5px 11px;
   border-radius: 999px;
   font-family: inherit;
   font-size: 0.74rem;
   font-weight: 700;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: transform 0.15s, background 0.15s, box-shadow 0.15s, color 0.15s;
+}
+
+.silence-chip:active {
+  transform: scale(0.95);
 }
 
 .silence-chip.active {
-  background: var(--green);
-  border-color: var(--green);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.86) 0%, rgba(56, 189, 248, 0.82) 100%);
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow: 0 4px 14px rgba(14, 165, 233, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.65);
   color: #FFFFFF;
 }
 
@@ -3117,11 +3136,17 @@ body.user-recording .liquid-orb {
 }
 
 .cert-inline-bar {
+  display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 6px;
+  justify-content: flex-start;
+  gap: 7px;
   overflow: visible;
-  padding: 6px 10px;
+  width: 100%;
+  padding: 7px 11px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.68) 0%, rgba(235, 248, 255, 0.54) 100%);
+  backdrop-filter: blur(24px) saturate(200%);
+  -webkit-backdrop-filter: blur(24px) saturate(200%);
 }
 
 .cert-bar-head {
@@ -3129,6 +3154,7 @@ body.user-recording .liquid-orb {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  width: 100%;
 }
 
 .cert-bar-summary {
@@ -3148,47 +3174,78 @@ body.user-recording .liquid-orb {
 }
 
 .cert-collapse-btn {
-  border: 1px solid rgba(15, 23, 42, 0.1);
-  background: rgba(255, 255, 255, 0.85);
-  color: var(--ink-2);
+  border: 1px solid rgba(186, 230, 253, 0.92);
+  background: linear-gradient(135deg, rgba(224, 242, 254, 0.78) 0%, rgba(237, 233, 254, 0.66) 100%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 2px 10px rgba(56, 189, 248, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  color: #0369A1;
   border-radius: 999px;
-  padding: 5px 10px;
+  padding: 5px 11px;
   font-family: inherit;
-  font-size: 0.72rem;
+  font-size: 0.73rem;
   font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
+  transition: transform 0.14s, background 0.15s;
+}
+
+.cert-collapse-btn:active {
+  transform: scale(0.95);
 }
 
 .cert-bar-body {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding-top: 2px;
-  border-top: 1px solid rgba(15, 23, 42, 0.06);
+  width: 100%;
+  min-width: 0;
+  padding-top: 5px;
+  border-top: 1px solid rgba(14, 165, 233, 0.1);
 }
 
 .cert-inline-bar.collapsed .cert-bar-body {
   display: none;
 }
 
-.cert-scroll-row {
-  display: flex;
-  flex-wrap: nowrap !important;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
+#certExamChips.cert-scroll-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 5px;
-  padding: 1px 0;
+  width: 100%;
+  flex: none;
+  overflow: visible;
+  padding: 0;
 }
 
-.cert-scroll-row::-webkit-scrollbar {
-  display: none;
+#opicGradeChips.cert-scroll-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 5px;
+  width: 100%;
+  flex: none;
+  overflow: visible;
+  padding: 0;
 }
 
 .cert-scroll-row .grade-chip {
-  flex-shrink: 0;
+  flex: none;
+  min-width: 0;
+  width: 100%;
+  padding: 6px 4px;
+  font-size: 0.75rem;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  background: rgba(255, 255, 255, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.035), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.cert-scroll-row .grade-chip.active {
+  background: linear-gradient(135deg, #1E293B 0%, #0F172A 100%);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #FFFFFF;
 }
 
 .mode-inline-cta {
