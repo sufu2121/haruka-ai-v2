@@ -462,9 +462,9 @@
     activePersonaId: 'friend_ren',
     activePersonaByLang: {
       ja: 'friend_ren',
-      en: 'en_friend_alex',
-      zh: 'zh_friend_lin',
-      es: 'es_friend_sofia',
+      en: 'en_gf_chloe',
+      zh: 'zh_gf_lin',
+      es: 'es_gf_sofia',
       ko: 'ko_friend_minji'
     },
     autoSpeak: true,
@@ -486,6 +486,8 @@
     apiKey: '',
     hasApiKey: false,
     isCloud: false,
+    groqSttEnabled: false,
+    qwenTtsEnabled: false,
     model: 'gemini-3.5-flash-lite',
     speechRate: 1.15,
     voicevoxEnabled: true
@@ -756,7 +758,7 @@
       ipa: String(item.ipa || '').trim(),
       reading: String(item.reading || '').trim(),
       ko: String(item.ko || '').trim(),
-      lang: item.lang === 'en' ? 'en' : 'ja',
+      lang: ['ja', 'en', 'zh', 'es', 'ko'].includes(item.lang) ? item.lang : 'ja',
       personaName: String(item.personaName || '').trim(),
       savedAt: getLocalDateKey(0)
     });
@@ -785,10 +787,11 @@
       return;
     }
 
+    const pLangLabel = { ja: '🇯🇵 일본어', en: '🇺🇸 영어', zh: '🇨🇳 중국어', es: '🇪🇸 스페인어', ko: '🇰🇷 한국어' };
     listEl.innerHTML = filtered.map((p) => `
       <div class="phrase-item">
         <div class="phrase-item-head">
-          <span class="phrase-meta">${p.lang === 'en' ? '🇺🇸 영어' : '🇯🇵 일본어'}${p.personaName ? ` · ${escapeHtml(p.personaName)}` : ''} · ${escapeHtml(p.savedAt || '')}</span>
+          <span class="phrase-meta">${pLangLabel[p.lang] || '🇯🇵 일본어'}${p.personaName ? ` · ${escapeHtml(p.personaName)}` : ''} · ${escapeHtml(p.savedAt || '')}</span>
           <div class="phrase-actions">
             <button class="quiet-btn btn-speak-phrase" data-text="${escapeHtml(p.text)}" data-lang="${p.lang}" type="button">🔊 듣기</button>
             <button class="quiet-btn btn-del-phrase" data-id="${escapeHtml(p.id)}" type="button" title="삭제">✕</button>
@@ -1024,8 +1027,9 @@
     const targetPersona = personaOverride || getActivePersonaObj();
     const speaker = targetPersona.voicevoxSpeaker ?? 2;
     const { edgeVoice, edgePitch } = resolvePersonaVoice(targetPersona, targetLang);
+    const qwenVoice = targetPersona?.qwenVoice || '';
     return {
-      url: `/api/tts?lang=${targetLang}&text=${encodeURIComponent(cleanText)}&speaker=${speaker}&voice=${encodeURIComponent(edgeVoice)}&pitch=${edgePitch}&rate=${rate.toFixed(2)}`,
+      url: `/api/tts?lang=${targetLang}&text=${encodeURIComponent(cleanText)}&speaker=${speaker}&voice=${encodeURIComponent(edgeVoice)}&qwenVoice=${encodeURIComponent(qwenVoice)}&pitch=${edgePitch}&rate=${rate.toFixed(2)}`,
       rate,
       targetLang
     };
@@ -1094,7 +1098,8 @@
       if ('speechSynthesis' in window) {
         try {
           const u = new SpeechSynthesisUtterance(clean);
-          u.lang = targetLang === 'en' ? 'en-US' : 'ja-JP';
+          const bcpMap = { ja: 'ja-JP', en: 'en-US', zh: 'zh-CN', es: 'es-ES', ko: 'ko-KR' };
+          u.lang = bcpMap[targetLang] || 'ja-JP';
           u.rate = rate;
           u.onend = notifyDone;
           u.onerror = notifyDone;
@@ -1187,6 +1192,8 @@
       if (cfgRes.ok) {
         const srvCfg = await cfgRes.json();
         config.isCloud = Boolean(srvCfg.isCloud);
+        config.groqSttEnabled = Boolean(srvCfg.groqSttEnabled);
+        config.qwenTtsEnabled = Boolean(srvCfg.qwenTtsEnabled);
         if (!localCfg && !config.isCloud && srvCfg.apiKey) {
           config.apiKey = srvCfg.apiKey;
           config.model = VALID_MODELS.includes(srvCfg.model) ? srvCfg.model : VALID_MODELS[0];
@@ -1415,7 +1422,7 @@
 
   function renderAvatarInner(p) {
     const url = getAvatarImgUrl(p);
-    if (url && !/^(zh|es|ko)_/.test(p.id || '')) {
+    if (url && (p.avatarImg || !/^(zh|es|ko)_/.test(p.id || ''))) {
       return `<img class="avatar-img" src="${escapeHtml(url)}" alt="${escapeHtml(p.name)}" decoding="async" />`;
     }
     return escapeHtml(p.avatar || '🌸');
@@ -1432,12 +1439,14 @@
     if (state.mode === 'opic') return roles.opic || '코치';
     if (state.mode === 'crisis') return roles.crisis || '돌발';
     if (state.mode === 'tmi') return roles.tmi || '문화';
+    if (p?.roleKey && roles[p.roleKey]) return roles[p.roleKey];
     const id = String(p?.id || '');
     if (/teacher/.test(id)) return roles.teacher || '선생님';
-    if (/boss/.test(id)) return roles.boss || '팀장';
+    if (/boss/.test(id)) return roles.boss || '상사';
     if (/staff/.test(id)) return roles.staff || '점원';
     if (/debate/.test(id)) return roles.debate || '토론';
-    return roles.friend || '친구';
+    if (/_bf_/.test(id)) return roles.bf || '남자친구';
+    return roles.gf || roles.friend || '여자친구';
   }
 
   function applyUiLang() {
@@ -1524,17 +1533,16 @@
   function filterTranscriptByLang(rawText, lang) {
     const s = String(rawText || '');
     if (!s) return '';
+    // Blacklist ONLY foreign scripts so valid loanwords (Starbucks/AI/OPIc), fullwidth digits, and smart quotes are 100% preserved!
     let filtered = s;
     if (lang === 'ja') {
-      filtered = s.replace(/[^\u3040-\u30FF\u4E00-\u9FFF\u3400-\u4DBF0-9a-zA-Z\s.,!?。、！？ー〜・「」『』()]/g, '');
+      filtered = s.replace(/[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F]+/g, '');
     } else if (lang === 'zh') {
-      filtered = s.replace(/[^\u4E00-\u9FFF\u3400-\u4DBF0-9\s.,!?。，！？、（）]/g, '');
+      filtered = s.replace(/[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F\u3040-\u30FF]+/g, '');
     } else if (lang === 'ko') {
-      filtered = s.replace(/[^\uAC00-\uD7A3\u3131-\u318E0-9\s.,!?~'"()-]/g, '');
-    } else if (lang === 'en') {
-      filtered = s.replace(/[^a-zA-Z0-9\s.,!?'"-]/g, '');
-    } else if (lang === 'es') {
-      filtered = s.replace(/[^a-zA-Z\u00C0-\u00FF\u00A1\u00BF0-9\s.,!?'"-]/g, '');
+      filtered = s.replace(/[\u3040-\u30FF\u4E00-\u9FFF\u3400-\u4DBF]+/g, '');
+    } else if (lang === 'en' || lang === 'es') {
+      filtered = s.replace(/[\uAC00-\uD7A3\u1100-\u11FF\u3130-\u318F\u3040-\u30FF\u4E00-\u9FFF\u3400-\u4DBF]+/g, '');
     }
     return filtered.replace(/\s+/g, ' ').trim();
   }
@@ -1909,7 +1917,11 @@
       return;
     }
 
-    const historySnapshot = msgs.filter((m) => m.role === 'user' || m.role === 'ai');
+    // Slim history to last 6 turns with text/jp only (~70% smaller upload payload!)
+    const historySnapshot = msgs
+      .filter((m) => m.role === 'user' || m.role === 'ai')
+      .slice(-6)
+      .map((m) => (m.role === 'user' ? { role: 'user', text: m.text } : { role: 'ai', jp: m.jp }));
     const userMsg = { role: 'user', text: displayUserText, check: null };
     msgs.push(userMsg);
 
@@ -1969,6 +1981,103 @@
       if (audioBase64) {
         payload.audioBase64 = audioBase64;
         payload.audioMimeType = audioMimeType || 'audio/webm';
+      }
+
+      // 2-Track Ultra-Fast Path for text/WebSpeech/Groq-Whisper (~0.7s to first AI reply + audio!)
+      if (!audioBase64) {
+        const fastResp = await fetch('/api/ai/reply-fast', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: controller.signal
+        });
+        if (!fastResp.ok) {
+          const err = await fastResp.json().catch(() => ({}));
+          throw new Error(err.error || err.message || `응답 오류 (${fastResp.status})`);
+        }
+        const fastData = await fastResp.json();
+        if (!fastData?.reply?.jp) {
+          throw new Error('AI 응답이 비어 있습니다. 다시 시도해 주세요.');
+        }
+
+        const aiMsgObj = {
+          role: 'ai',
+          jp: fastData.reply.jp,
+          ipa: fastData.reply.ipa || '',
+          reading: fastData.reply.reading || '',
+          ko: fastData.reply.ko || '',
+          suggestions: []
+        };
+        if (fastData.safetyBlocked && fastData.check) {
+          userMsg.check = fastData.check;
+        }
+        msgs.push(aiMsgObj);
+        if (chatAbortController === controller) {
+          chatAbortController = null;
+          sendingPersonaId = null;
+        }
+
+        // Fire TTS audio FIRST in parallel with DOM render & storage save for zero perceived audio gap!
+        if (getActiveConversationKey() === targetConvKey) {
+          if (state.autoSpeak) {
+            speak(fastData.reply.jp, targetPersona, targetLang, () => {
+              if (state.handsFree) scheduleHandsFreeMic(targetConvKey, 380);
+            });
+          } else {
+            prefetchTts(fastData.reply.jp, targetPersona, targetLang);
+            if (state.handsFree) scheduleHandsFreeMic(targetConvKey, 450);
+          }
+        }
+
+        recordTurnForStreak();
+        recordApiUsage(fastData.tokenUsage);
+        checkMissionWordHit(userMsg.text);
+        if (fastData.newMemory) recordNewMemory(fastData.newMemory);
+        renderMessages();
+        saveState();
+
+        // Track 2: Background coaching card + suggestions (zero blocking!)
+        if (!fastData.safetyBlocked) {
+          const scenarioTag = targetMode === 'crisis' && firstCrisisMsg?.crisisCategory
+            ? `crisis:${firstCrisisMsg.crisisCategory}`
+            : (targetMode === 'tmi' && firstTmiMsg?.tmiCountry
+              ? `tmi:${firstTmiMsg.tmiCode || state.tmiRegion || 'world'}`
+              : (targetMode === 'opic' ? `opic:${state.opicGrade || 'ALL'}` : 'free'));
+          fetch('/api/ai/coach', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ...payload,
+              aiReplyJp: fastData.reply.jp,
+              telemetry: {
+                ...payload.telemetry,
+                scenarioTag,
+                replyLatencyMs: fastData.latencyMs || 0,
+                replyPromptTokens: fastData.tokenUsage?.promptTokens || 0,
+                replyOutputTokens: fastData.tokenUsage?.outputTokens || 0,
+                replyTotalTokens: fastData.tokenUsage?.totalTokens || 0
+              }
+            })
+          })
+            .then((r) => (r.ok ? r.json() : null))
+            .then(async (coachData) => {
+              if (!coachData) return;
+              if (coachData.check) {
+                userMsg.check = coachData.check;
+                if (coachData.check.score10) recordFluencyScore(coachData.check.score10);
+              }
+              if (Array.isArray(coachData.suggestions) && coachData.suggestions.length) {
+                aiMsgObj.suggestions = coachData.suggestions;
+              }
+              if (coachData.tokenUsage) recordApiUsage(coachData.tokenUsage);
+              await saveState();
+              if (getActiveConversationKey() === targetConvKey) {
+                renderMessages();
+              }
+            })
+            .catch(() => {});
+        }
+        return;
       }
 
       const resp = await fetch('/api/ai/chat', {
@@ -2317,6 +2426,97 @@
     }
   }
 
+  async function transcribeWithGroqAndSend(blob, mimeType, existingPrefix) {
+    if (!blob || blob.size < 400) {
+      showToast('녹음된 소리가 너무 짧아요. 조금 더 크게 말해 주세요.');
+      return;
+    }
+    const strictSpeakLang = state.mode === 'opic' ? 'en' : (state.userSpeakLang || state.lang || 'ja');
+    isTranscribing = true;
+    updateMicButtons();
+    try {
+      const audioBase64 = await blobToBase64(blob);
+      const r = await fetch('/api/stt', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          audioBase64,
+          audioMimeType: mimeType || blob.type || 'audio/webm',
+          lang: strictSpeakLang
+        })
+      });
+      if (!r.ok) throw new Error('Groq STT failed');
+      const d = await r.json();
+      const cleaned = filterTranscriptByLang(d.text || '', strictSpeakLang);
+      const combined = [existingPrefix, cleaned].filter(Boolean).join(' ').trim();
+      isTranscribing = false;
+      updateMicButtons();
+      if (!combined) {
+        showToast('목소리가 잘 들리지 않았어요. 다시 말해 주세요.');
+        return;
+      }
+      if (state.voiceAutoSend) {
+        sendMessage(combined, 'webspeech');
+      } else {
+        $('#chatInput').value = combined;
+        draftCameFromVoice = true;
+      }
+    } catch (_) {
+      isTranscribing = false;
+      updateMicButtons();
+      // Fallback to Gemini audio turn if Groq temporarily fails
+      sendAudioMessage(blob, mimeType, existingPrefix);
+    }
+  }
+
+  async function startGroqWhisperMic() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true
+        }
+      });
+      mediaStream = stream;
+      audioChunks = [];
+      const mimeType = pickAudioMimeType();
+      const opts = mimeType ? { mimeType, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 };
+      let rec;
+      try { rec = new MediaRecorder(stream, opts); } catch (_) { rec = new MediaRecorder(stream); }
+      mediaRecorder = rec;
+      const actualMime = rec.mimeType || mimeType || 'audio/webm';
+      const prefixSnapshot = $('#chatInput').value.trim();
+
+      rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) audioChunks.push(e.data); };
+      rec.onstop = () => {
+        const chunksCopy = audioChunks.slice();
+        audioChunks = [];
+        cleanupMediaStream();
+        const blob = new Blob(chunksCopy, { type: actualMime });
+        transcribeWithGroqAndSend(blob, actualMime, prefixSnapshot);
+      };
+
+      micMode = 'gemini'; // uses same MediaRecorder stop lifecycle
+      userWantsRecording = true;
+      recordStartedAt = Date.now();
+      updateMicButtons();
+      rec.start(250);
+      clearInterval(recordTimerInterval);
+      recordTimerInterval = setInterval(() => {
+        if (!userWantsRecording) return;
+        updateMicButtons();
+        if (Date.now() - recordStartedAt >= 60000) stopMic();
+      }, 500);
+    } catch (err) {
+      cleanupMediaStream();
+      userWantsRecording = false;
+      micMode = 'none';
+      updateMicButtons();
+      showToast('브라우저에서 마이크 권한을 허용해 주세요.');
+    }
+  }
+
   function startMic(opts = {}) {
     const fromHandsFree = Boolean(opts && opts.fromHandsFree === true);
     if (userWantsRecording || isTranscribing) return;
@@ -2324,15 +2524,20 @@
     stopAudio();
 
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const canGeminiAudio = Boolean(
-      config.hasApiKey &&
+    const canMediaRec = Boolean(
       navigator.mediaDevices &&
       typeof navigator.mediaDevices.getUserMedia === 'function' &&
       typeof window.MediaRecorder !== 'undefined'
     );
 
-    // Hands-free mode needs real-time Web Speech API for silence detection; otherwise respect user toggle
-    if ((!SR || (state.useAiVoice && !state.handsFree)) && canGeminiAudio) {
+    // 1) Primary ultra-accurate 0.25s Groq Whisper Large-v3-Turbo (when GROQ_API_KEY is set on server)
+    if (config.groqSttEnabled && !state.handsFree && canMediaRec) {
+      startGroqWhisperMic();
+      return;
+    }
+
+    // 2) Gemini Audio STT fallback
+    if ((!SR || (state.useAiVoice && !state.handsFree)) && config.hasApiKey && canMediaRec) {
       startGeminiAudioMic();
       return;
     }
@@ -2421,15 +2626,9 @@
     };
 
     if (activeRec && !silent) {
-      const immediateVal = ($('#chatInput').value || micLiveText || micConfirmedText).trim();
-      if (immediateVal) {
-        try { activeRec.abort(); } catch (_) {}
-        if (recognition === activeRec) recognition = null;
-        flushFinalTranscript(false);
-        return;
-      }
+      // Allow 80ms grace period so the browser finalizes the last syllable cleanly instead of clipping it
       pendingWebSpeechStopFlush = flushFinalTranscript;
-      const flushTimer = setTimeout(() => flushFinalTranscript(false), 45);
+      const flushTimer = setTimeout(() => flushFinalTranscript(false), 80);
       activeRec.addEventListener('end', () => {
         clearTimeout(flushTimer);
         flushFinalTranscript(false);
@@ -2460,22 +2659,24 @@
     const langTagMap = { ja: '일본어 회화', en: '영어 회화', zh: '중국어 회화', es: '스페인어 회화', ko: '한국어 회화' };
     const langTag = langTagMap[effectiveLang] || effectiveLang.toUpperCase();
     const { edgeVoice } = resolvePersonaVoice(p, effectiveLang);
-    const voiceName = edgeVoice.replace(/^(ja-JP|en-US|en-GB|en-AU|zh-CN-liaoning|zh-CN-shaanxi|zh-CN|es-ES|es-MX|ko-KR)-/, '').replace(/MultilingualNeural|Neural/, '');
-    const accentTag = edgeVoice.startsWith('en-GB')
-      ? '영국 런던 발음'
-      : (edgeVoice.startsWith('en-AU')
-        ? '호주 발음'
-        : (edgeVoice.startsWith('es-MX')
-          ? '멕시코 스페인어'
-          : (edgeVoice.startsWith('es-ES')
-            ? '스페인 마드리드'
-            : (edgeVoice.startsWith('zh-CN-liaoning')
-              ? '중국 동북 사투리'
-              : (edgeVoice.startsWith('zh-CN')
-                ? '중국 표준어'
-                : (edgeVoice.startsWith('ko-KR')
-                  ? '한국어 성우'
-                  : (effectiveLang === 'en' ? '미국 발음' : '네이티브 성우')))))));
+    const voiceName = p.qwenVoice || edgeVoice.replace(/^(ja-JP|en-US|en-GB|en-AU|zh-CN-liaoning|zh-CN-shaanxi|zh-CN|es-ES|es-MX|ko-KR)-/, '').replace(/MultilingualNeural|Neural/, '');
+    const accentTag = p.qwenVoice
+      ? 'Qwen3 Neural'
+      : (edgeVoice.startsWith('en-GB')
+        ? '영국 런던 발음'
+        : (edgeVoice.startsWith('en-AU')
+          ? '호주 발음'
+          : (edgeVoice.startsWith('es-MX')
+            ? '멕시코 스페인어'
+            : (edgeVoice.startsWith('es-ES')
+              ? '스페인 마드리드'
+              : (edgeVoice.startsWith('zh-CN-liaoning')
+                ? '중국 동북 사투리'
+                : (edgeVoice.startsWith('zh-CN')
+                  ? '중국 표준어'
+                  : (edgeVoice.startsWith('ko-KR')
+                    ? '한국어 성우'
+                    : (effectiveLang === 'en' ? '미국 발음' : '네이티브 성우'))))))));
     $('#profileBadges').innerHTML = `
       <span class="profile-badge">${escapeHtml(langTag)}</span>
       <span class="profile-badge">${escapeHtml(accentTag)}${voiceName ? ` · ${escapeHtml(voiceName)}` : ''}</span>

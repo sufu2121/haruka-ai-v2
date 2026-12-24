@@ -2,6 +2,7 @@ services:
   - type: web
     name: haruka-v2-siwol
     runtime: node
+    region: singapore
     plan: free
     buildCommand: ""
     startCommand: node server.js

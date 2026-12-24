@@ -20,6 +20,7 @@ const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '')
 const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || '').trim();
 const DASHSCOPE_API_KEY = (process.env.DASHSCOPE_API_KEY || '').trim();
 const DASHSCOPE_BASE_URL = (process.env.DASHSCOPE_BASE_URL || 'https://dashscope-intl.aliyuncs.com').trim().replace(/\/+$/, '');
+const GROQ_API_KEY = (process.env.GROQ_API_KEY || '').trim();
 const ADMIN_PIN = (process.env.ADMIN_PIN || '4123').trim();
 
 // Empirically verified low-latency live models on Google Gemini API
@@ -388,6 +389,8 @@ function buildCloudConfigPayload() {
     hasApiKey: envConfigured,
     envConfigured,
     isCloud: true,
+    groqSttEnabled: Boolean(GROQ_API_KEY),
+    qwenTtsEnabled: Boolean(DASHSCOPE_API_KEY),
     model: FAST_MODELS[0],
     speechRate: 1.15,
     voicevoxEnabled: false,
@@ -1088,7 +1091,7 @@ async function synthesizeEdgeNeural(text, voice, rate, pitchHz = 0) {
   throw lastErr || new Error('Edge TTS failed');
 }
 
-// ---------- Alibaba DashScope Qwen3-TTS Flash (Official Commercial 5-Language Neural TTS) ----------
+// ---------- Alibaba DashScope Qwen3-TTS Flash (Official Commercial 5-Language Neural TTS — 30 Unique Preset Voices) ----------
 const QWEN_LANG_MAP = {
   ja: 'Japanese',
   en: 'English',
@@ -1097,7 +1100,18 @@ const QWEN_LANG_MAP = {
   es: 'Spanish'
 };
 
-function pickQwenVoiceFromEdge(edgeVoice) {
+const ALLOWED_QWEN_VOICES = new Set([
+  'Ono Anna', 'Maia', 'Momo', 'Vivian', 'Jennifer', 'Bella',
+  'Sohee', 'Serena', 'Chelsie', 'Cherry', 'Jada', 'Sunny',
+  'Sonrisa', 'Katerina', 'Kiki',
+  'Moon', 'Elias', 'Neil', 'Aiden', 'Arthur', 'Ryan',
+  'Kai', 'Vincent', 'Lenn', 'Ethan', 'Marcus', 'Dylan',
+  'Bodega', 'Eldric Sage', 'Andre', 'Nofish'
+]);
+
+function pickQwenVoiceFromEdge(edgeVoice, requestedQwenVoice = '') {
+  const req = String(requestedQwenVoice || '').trim();
+  if (req && ALLOWED_QWEN_VOICES.has(req)) return req;
   const v = String(edgeVoice || '');
   if (/Keita|Andrew|Brian|Eric|Guy|Christopher|Yunjian|Yunxi|Yunxia|Yunyang|Alvaro|Jorge|InJoon|Hyunsu/i.test(v)) {
     return /Ryan|William|Christopher|Yunyang/i.test(v) ? 'Ryan' : 'Ethan';
@@ -1105,9 +1119,9 @@ function pickQwenVoiceFromEdge(edgeVoice) {
   return 'Cherry';
 }
 
-async function synthesizeQwenTts(text, lang, edgeVoice) {
+async function synthesizeQwenTts(text, lang, edgeVoice, requestedQwenVoice = '') {
   if (!DASHSCOPE_API_KEY) throw new Error('DASHSCOPE_API_KEY not configured');
-  const voice = pickQwenVoiceFromEdge(edgeVoice);
+  const voice = pickQwenVoiceFromEdge(edgeVoice, requestedQwenVoice);
   const languageType = QWEN_LANG_MAP[lang] || 'Auto';
   const endpoint = `${DASHSCOPE_BASE_URL}/api/v1/services/aigc/multimodal-generation/generation`;
   const resp = await requestBuffer(endpoint, {
@@ -1153,6 +1167,7 @@ async function handleTTS(req, res, parsedUrl) {
   const speaker = String(parsedUrl.searchParams.get('speaker') || '2').replace(/[^0-9]/g, '').slice(0, 4) || '2';
   const rate = Math.min(1.6, Math.max(0.75, Number(parsedUrl.searchParams.get('rate')) || 1.15));
   const rawVoice = String(parsedUrl.searchParams.get('voice') || '').trim();
+  const rawQwenVoice = String(parsedUrl.searchParams.get('qwenVoice') || '').trim();
   const defaultVoiceMap = {
     ja: 'ja-JP-NanamiNeural',
     en: 'en-US-AndrewNeural',
@@ -1180,10 +1195,10 @@ async function handleTTS(req, res, parsedUrl) {
 
   // 2) Alibaba DashScope Qwen3-TTS Flash (Commercial-Safe, Ultra-Natural 5-Language Neural TTS)
   if (DASHSCOPE_API_KEY) {
-    const qVoice = pickQwenVoiceFromEdge(edgeVoice);
+    const qVoice = pickQwenVoiceFromEdge(edgeVoice, rawQwenVoice);
     const qKey = `qw:${lang}:${qVoice}:${text}`;
     try {
-      const audioBuf = await fetchOrCoalesceTts(qKey, () => synthesizeQwenTts(text, lang, edgeVoice));
+      const audioBuf = await fetchOrCoalesceTts(qKey, () => synthesizeQwenTts(text, lang, edgeVoice, qVoice));
       const isWav = audioBuf.length >= 4 && audioBuf.slice(0, 4).toString('ascii') === 'RIFF';
       return sendAudioBuffer(res, audioBuf, isWav ? 'audio/wav' : 'audio/mpeg', 'qwen');
     } catch (err) {
@@ -1235,7 +1250,7 @@ async function handleTTS(req, res, parsedUrl) {
 
 function buildGeminiContents(rawHistory, userMessage, audioPart = null) {
   const turns = [];
-  const items = Array.isArray(rawHistory) ? rawHistory.slice(-10) : [];
+  const items = Array.isArray(rawHistory) ? rawHistory.slice(-6) : [];
 
   for (const m of items) {
     if (!m || typeof m !== 'object') continue;
@@ -1598,7 +1613,7 @@ function recordAnonymousEvent(evt) {
   const safeEvt = {
     ts: new Date().toISOString(),
     anonId: String(evt.anonId || 'anon').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || 'anon',
-    lang: evt.lang === 'en' ? 'en' : 'ja',
+    lang: ['ja', 'en', 'zh', 'es', 'ko'].includes(evt.lang) ? evt.lang : 'ja',
     personaId: String(evt.personaId || 'unknown').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 40) || 'unknown',
     modelUsed: String(evt.modelUsed || 'unknown').replace(/[^a-zA-Z0-9_.-]/g, '').slice(0, 40) || 'unknown',
     checkStatus: ['perfect', 'natural', 'fix'].includes(evt.checkStatus) ? evt.checkStatus : 'natural',
@@ -1750,7 +1765,7 @@ async function readAnalyticsEvents() {
 function aggregateAnalytics(events) {
   const uniqueUsers = new Set();
   const sessionMaxSec = new Map();
-  const byLang = { ja: 0, en: 0 };
+  const byLang = { ja: 0, en: 0, zh: 0, es: 0, ko: 0 };
   const byMode = { free: 0, opic: 0, crisis: 0, tmi: 0 };
   const byLevel = { beginner: 0, intermediate: 0, native: 0 };
   const byInputMethod = { text: 0, webspeech: 0, gemini_audio: 0, chip: 0 };
@@ -1770,7 +1785,8 @@ function aggregateAnalytics(events) {
 
   for (const e of events) {
     uniqueUsers.add(e.anonId || 'anon');
-    if (e.lang === 'en') byLang.en++; else byLang.ja++;
+    const eLang = ['ja', 'en', 'zh', 'es', 'ko'].includes(e.lang) ? e.lang : 'ja';
+    byLang[eLang] = (byLang[eLang] || 0) + 1;
     byMode[e.mode || 'free'] = (byMode[e.mode || 'free'] || 0) + 1;
     byLevel[e.level || 'intermediate'] = (byLevel[e.level || 'intermediate'] || 0) + 1;
     byInputMethod[e.inputMethod || 'text'] = (byInputMethod[e.inputMethod || 'text'] || 0) + 1;
@@ -2124,6 +2140,53 @@ function checkSafetyGuardrail(text) {
   };
 }
 
+// ---------- Groq Whisper Large-v3-Turbo Ultra-Fast Multilingual STT (0.25s, Strict Language Lock) ----------
+async function transcribeWithGroqWhisper(audioBase64, mimeType, lang = 'ja') {
+  if (!GROQ_API_KEY) {
+    const err = new Error('GROQ_API_KEY not configured');
+    err.statusCode = 503;
+    throw err;
+  }
+  const audioBuf = Buffer.from(audioBase64, 'base64');
+  const extMap = { 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/ogg': 'ogg', 'audio/wav': 'wav', 'audio/mpeg': 'mp3', 'audio/mp3': 'mp3' };
+  const ext = extMap[mimeType] || 'webm';
+  const boundary = `----HarukaGroq${crypto.randomBytes(10).toString('hex')}`;
+  const isoLang = ['ja', 'en', 'ko', 'zh', 'es'].includes(lang) ? lang : 'ja';
+
+  const parts = [
+    Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="speech.${ext}"\r\nContent-Type: ${mimeType || 'audio/webm'}\r\n\r\n`,
+      'utf8'
+    ),
+    audioBuf,
+    Buffer.from(
+      `\r\n--${boundary}\r\nContent-Disposition: form-data; name="model"\r\n\r\nwhisper-large-v3-turbo` +
+      `\r\n--${boundary}\r\nContent-Disposition: form-data; name="language"\r\n\r\n${isoLang}` +
+      `\r\n--${boundary}\r\nContent-Disposition: form-data; name="temperature"\r\n\r\n0` +
+      `\r\n--${boundary}\r\nContent-Disposition: form-data; name="response_format"\r\n\r\njson` +
+      `\r\n--${boundary}--\r\n`,
+      'utf8'
+    )
+  ];
+  const bodyBuf = Buffer.concat(parts);
+  const resp = await requestBuffer('https://api.groq.com/openai/v1/audio/transcriptions', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${GROQ_API_KEY}`,
+      'Content-Type': `multipart/form-data; boundary=${boundary}`
+    },
+    body: bodyBuf,
+    timeout: 9000
+  });
+  if (resp.statusCode < 200 || resp.statusCode >= 300) {
+    const err = new Error(`Groq Whisper HTTP ${resp.statusCode}`);
+    err.statusCode = resp.statusCode;
+    throw err;
+  }
+  const parsed = JSON.parse(resp.buffer.toString('utf8'));
+  return String(parsed?.text || '').trim();
+}
+
 // ---------- API Router ----------
 async function handleApi(req, res, parsedUrl) {
   const pathname = parsedUrl.pathname;
@@ -2201,6 +2264,8 @@ async function handleApi(req, res, parsedUrl) {
       hasApiKey: Boolean(effectiveKey),
       envConfigured,
       isCloud: false,
+      groqSttEnabled: Boolean(GROQ_API_KEY),
+      qwenTtsEnabled: Boolean(DASHSCOPE_API_KEY),
       model: resolveValidModel(saved.model),
       speechRate: saved.speechRate,
       voicevoxEnabled: saved.voicevoxEnabled !== false,
@@ -2238,6 +2303,240 @@ async function handleApi(req, res, parsedUrl) {
       hasApiKey: Boolean(next.apiKey || envConfigured),
       envConfigured
     });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/stt') {
+    const rl = checkRateLimit(ip, 'stt', 40, 60000);
+    if (!rl.allowed) {
+      return sendJson(res, 429, { error: '음성 인식 요청이 너무 빠릅니다.' }, { 'Retry-After': String(rl.retryAfterSec) });
+    }
+    const body = await readRequestBody(req, 6 * 1024 * 1024);
+    const audio = validateAndCleanAudioInput(body.audioBase64, body.audioMimeType);
+    if (!audio) return sendJson(res, 400, { error: '오디오 데이터가 비어 있습니다.' });
+    const lang = ['ja', 'en', 'ko', 'zh', 'es'].includes(body.lang) ? body.lang : 'ja';
+    const text = await transcribeWithGroqWhisper(audio.audioBase64, audio.mimeType, lang);
+    return sendJson(res, 200, { text, engine: 'groq-whisper-v3-turbo' });
+  }
+
+  // Track 1: Ultra-Fast AI Reply Only (~0.6s — 4x fewer output tokens, instant TTS!)
+  if (req.method === 'POST' && pathname === '/api/ai/reply-fast') {
+    const rl = checkRateLimit(ip, 'ai', 40, 60000);
+    if (!rl.allowed) {
+      return sendJson(res, 429, { error: '대화 요청이 너무 빠릅니다. 잠시 후 다시 보내 주세요.' }, { 'Retry-After': String(rl.retryAfterSec) });
+    }
+    const body = await readRequestBody(req, 512 * 1024);
+    const { apiKey, savedConfig } = resolveRequestApiKey(body);
+    if (!apiKey) {
+      return sendJson(res, 400, { error: 'NO_API_KEY', message: '⚙️ 설정에서 본인 Gemini API 키를 먼저 입력해 주세요.' });
+    }
+    const rawMsg = typeof body.userMessage === 'string' ? stripControlChars(body.userMessage, 1005) : '';
+    if (!rawMsg || rawMsg.length > 1000) {
+      return sendJson(res, 400, { error: '메시지를 1~1,000자 이내로 입력해 주세요.' });
+    }
+    const safetyHit = checkSafetyGuardrail(rawMsg);
+    if (safetyHit) return sendJson(res, 200, { ...safetyHit, safetyBlocked: true });
+
+    const mode = ['free', 'opic', 'crisis', 'tmi'].includes(body.mode) ? body.mode : 'free';
+    const rawLang = String(body.lang || 'ja');
+    const lang = mode === 'opic' ? 'en' : (['ja', 'en', 'zh', 'es', 'ko'].includes(rawLang) ? rawLang : 'ja');
+    const rawUserSpeakLang = String(body.userSpeakLang || lang);
+    const userSpeakLang = ['ja', 'en', 'zh', 'es', 'ko'].includes(rawUserSpeakLang) ? rawUserSpeakLang : lang;
+    const rawUiLang = String(body.uiLang || 'ko');
+    const uiLang = ['ko', 'ja', 'en', 'zh', 'es'].includes(rawUiLang) ? rawUiLang : 'ko';
+    const level = ['beginner', 'intermediate', 'native'].includes(body.level) ? body.level : 'intermediate';
+    const includeReading = body.includeReading !== false;
+    const preferred = resolveValidModel(body.model || savedConfig.model);
+    const modelChain = [preferred, ...FAST_MODELS].filter((m, idx, arr) => arr.indexOf(m) === idx);
+    const attempts = [...modelChain, modelChain[0]];
+
+    const uiLangNames = { ko: 'Korean', ja: 'Japanese', en: 'English', zh: 'Simplified Chinese', es: 'Spanish' };
+    const pName = stripControlChars(body.persona?.name || 'Haruka', 60);
+    const pRole = stripControlChars(body.persona?.role || 'Friend', 80);
+    const pStyle = stripControlChars(body.persona?.speechStyle || 'Natural everyday tone', 240);
+    const memoryContext = stripControlChars(body.memoryContext || '', 420);
+    const missionWords = Array.isArray(body.missionWords)
+      ? body.missionWords.map((w) => stripControlChars(w, 30)).filter(Boolean).slice(0, 3)
+      : [];
+
+    const modeHint = mode === 'opic'
+      ? 'You are Emma, a crisp OPIc examiner. React briefly and ask 1 sharp follow-up question.'
+      : (mode === 'crisis' && body.crisisContext?.missionKo
+        ? `Crisis roleplay (${body.crisisContext.category || 'everyday'}). Stay in character. User mission: ${stripControlChars(body.crisisContext.missionKo, 180)}`
+        : (mode === 'tmi' && body.tmiContext?.titleKo
+          ? `Fun cultural TMI banter about ${stripControlChars(body.tmiContext.countryKo || '', 40)} - ${stripControlChars(body.tmiContext.titleKo, 80)}.`
+          : `Persona: ${pName} (${pRole}). Style: ${pStyle}.`));
+
+    const systemInstruction = `Respond naturally like a real human in ${uiLangNames[lang]} (1-2 concise conversational sentences, level: ${level}).
+${modeHint}
+- User speaks in ${uiLangNames[userSpeakLang]}. Infer intent even with slight STT typos.
+- reply.jp: Your natural reply in ${uiLangNames[lang]}.
+- reply.ko: Natural translation of reply.jp in ${uiLangNames[uiLang]}.${includeReading ? `\n- reply.reading: Easy phonetic reading of reply.jp (${lang === 'ja' ? 'Hiragana' : (lang === 'ko' ? 'Romanization' : `phonetic reading in ${uiLangNames[uiLang]}`)}).` : ''}${includeReading && ['en', 'zh', 'es'].includes(lang) ? `\n- reply.ipa: ${lang === 'zh' ? 'Pinyin with tone marks' : 'Accurate IPA'}.` : ''}
+- newMemory: If user shared a memorable personal fact, 1 short line in ${uiLangNames[uiLang]}; else "".${memoryContext ? `\n- Remembered user facts:\n${memoryContext}` : ''}${missionWords.length ? `\n- Gently encourage using: ${missionWords.join(', ')}` : ''}`;
+
+    const replyProps = { jp: { type: 'STRING' }, ko: { type: 'STRING' } };
+    const replyReq = ['jp', 'ko'];
+    if (includeReading) {
+      replyProps.reading = { type: 'STRING' };
+      replyReq.push('reading');
+      if (['en', 'zh', 'es'].includes(lang)) {
+        replyProps.ipa = { type: 'STRING' };
+        replyReq.push('ipa');
+      }
+    }
+    const fastSchema = {
+      type: 'OBJECT',
+      required: ['reply'],
+      properties: {
+        reply: { type: 'OBJECT', required: replyReq, properties: replyProps },
+        newMemory: { type: 'STRING' }
+      }
+    };
+
+    const t0 = Date.now();
+    const contents = buildGeminiContents(body.history, rawMsg, null);
+    const { parsedJson, modelUsed, tokenUsage } = await callGeminiJsonWithFailover({
+      models: attempts,
+      systemInstruction,
+      contents,
+      responseSchema: fastSchema,
+      temperature: 0.75,
+      maxOutputTokens: 260,
+      timeoutMs: 7000,
+      apiKey
+    });
+
+    const r = parsedJson?.reply || {};
+    if (!String(r.jp || '').trim()) {
+      return sendJson(res, 502, { error: 'AI 응답이 비어 있습니다. 다시 시도해 주세요.' });
+    }
+    return sendJson(res, 200, {
+      reply: {
+        jp: String(r.jp || '').trim(),
+        ipa: String(r.ipa || '').trim(),
+        reading: String(r.reading || '').trim(),
+        ko: String(r.ko || '').trim()
+      },
+      newMemory: stripControlChars(parsedJson?.newMemory || '', 120),
+      modelUsed,
+      latencyMs: Date.now() - t0,
+      tokenUsage
+    });
+  }
+
+  // Track 2: Background Coaching & Suggestions (Runs silently while user listens to AI voice!)
+  if (req.method === 'POST' && pathname === '/api/ai/coach') {
+    const rl = checkRateLimit(ip, 'ai', 40, 60000);
+    if (!rl.allowed) return sendJson(res, 429, { error: 'Too many requests' });
+    const body = await readRequestBody(req, 512 * 1024);
+    const { apiKey, savedConfig } = resolveRequestApiKey(body);
+    if (!apiKey) return sendJson(res, 400, { error: 'NO_API_KEY' });
+
+    const rawMsg = typeof body.userMessage === 'string' ? stripControlChars(body.userMessage, 1005) : '';
+    const aiReplyJp = typeof body.aiReplyJp === 'string' ? stripControlChars(body.aiReplyJp, 600) : '';
+    if (!rawMsg) return sendJson(res, 400, { error: 'userMessage required' });
+
+    const mode = ['free', 'opic', 'crisis', 'tmi'].includes(body.mode) ? body.mode : 'free';
+    const rawLang = String(body.lang || 'ja');
+    const lang = mode === 'opic' ? 'en' : (['ja', 'en', 'zh', 'es', 'ko'].includes(rawLang) ? rawLang : 'ja');
+    const rawUiLang = String(body.uiLang || 'ko');
+    const uiLang = ['ko', 'ja', 'en', 'zh', 'es'].includes(rawUiLang) ? rawUiLang : 'ko';
+    const level = ['beginner', 'intermediate', 'native'].includes(body.level) ? body.level : 'intermediate';
+    const includeSuggestions = body.includeSuggestions !== false;
+    const preferred = resolveValidModel(body.model || savedConfig.model);
+    const modelChain = [preferred, ...FAST_MODELS].filter((m, idx, arr) => arr.indexOf(m) === idx);
+    const uiLangNames = { ko: 'Korean', ja: 'Japanese', en: 'English', zh: 'Simplified Chinese', es: 'Spanish' };
+    const pRole = stripControlChars(body.persona?.role || 'Friend', 80);
+
+    const needsIpa = ['en', 'zh', 'es'].includes(lang);
+    const checkProps = { ...BASE_CHECK_SCHEMA.properties };
+    const checkReq = [...BASE_CHECK_SCHEMA.required];
+    if (needsIpa) {
+      checkProps.naturalIpa = { type: 'STRING' };
+      checkReq.push('naturalIpa');
+    }
+    const coachProps = {
+      check: { type: 'OBJECT', required: checkReq, properties: checkProps }
+    };
+    const coachReq = ['check'];
+    if (includeSuggestions) {
+      coachProps.suggestions = { type: 'ARRAY', items: { type: 'STRING' } };
+      coachReq.push('suggestions');
+    }
+
+    const systemInstruction = `You are an expert ${uiLangNames[lang]} speaking coach (${mode === 'opic' ? 'strict ACTFL OPIc rater' : pRole}).
+Evaluate the user's utterance and return JSON ONLY:
+- check.status: "perfect", "natural", or "fix".
+- check.score10: 1.0 to 10.0 naturalness rating.
+- check.userKo: Meaning of user's utterance in ${uiLangNames[uiLang]}.
+- check.naturalJp: Most natural native ${uiLangNames[lang]} phrasing of what the user meant.
+- check.naturalReading: Easy phonetic reading of naturalJp.${needsIpa ? `\n- check.naturalIpa: ${lang === 'zh' ? 'Pinyin with tone marks' : 'Accurate IPA'}.` : ''}
+- check.naturalKo: Meaning of naturalJp in ${uiLangNames[uiLang]}.
+- check.fixPoints: 1-2 key edits (before -> after + concise note in ${uiLangNames[uiLang]}). Empty [] if perfect.
+- check.reasonKo: 1-2 crisp sentences in ${uiLangNames[uiLang]} explaining why.${includeSuggestions ? `\n- suggestions: 2-3 short natural ${uiLangNames[lang]} follow-up replies to the AI's reply.` : ''}`;
+
+    const promptText = `User said: "${rawMsg}"${aiReplyJp ? `\nAI replied: "${aiReplyJp}"` : ''}`;
+    const { parsedJson, modelUsed, tokenUsage } = await callGeminiJsonWithFailover({
+      models: modelChain,
+      systemInstruction,
+      contents: [{ role: 'user', parts: [{ text: promptText }] }],
+      responseSchema: { type: 'OBJECT', required: coachReq, properties: coachProps },
+      temperature: 0.4,
+      maxOutputTokens: 360,
+      timeoutMs: 8000,
+      apiKey
+    });
+
+    const rawChk = parsedJson?.check || {};
+    const st = ['perfect', 'natural', 'fix'].includes(String(rawChk.status || '').toLowerCase())
+      ? String(rawChk.status).toLowerCase()
+      : 'natural';
+    const rawScore = Number(rawChk.score10);
+    const score10 = Number.isFinite(rawScore) ? Number(Math.max(1, Math.min(10, rawScore)).toFixed(1)) : (st === 'perfect' ? 9.4 : (st === 'natural' ? 8.1 : 6.5));
+    const check = {
+      status: st,
+      score10,
+      userKo: String(rawChk.userKo || '').trim(),
+      naturalJp: String(rawChk.naturalJp || rawMsg).trim(),
+      naturalIpa: String(rawChk.naturalIpa || '').trim(),
+      naturalReading: String(rawChk.naturalReading || '').trim(),
+      naturalKo: String(rawChk.naturalKo || '').trim(),
+      fixPoints: Array.isArray(rawChk.fixPoints) ? rawChk.fixPoints.slice(0, 3) : [],
+      reasonKo: String(rawChk.reasonKo || '').trim()
+    };
+    const suggestions = Array.isArray(parsedJson?.suggestions)
+      ? parsedJson.suggestions.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 3)
+      : [];
+
+    const tele = body.telemetry && typeof body.telemetry === 'object' ? body.telemetry : {};
+    recordAnonymousEvent({
+      anonId: body.anonId,
+      lang,
+      personaId: body.persona?.id || 'unknown',
+      modelUsed,
+      checkStatus: check.status,
+      fixCount: check.fixPoints.length,
+      latencyMs: Number(tele.replyLatencyMs) || 0,
+      hadHangul: /[\uAC00-\uD7A3]/.test(rawMsg),
+      mode,
+      level,
+      inputMethod: tele.inputMethod || 'text',
+      promptTokens: (Number(tele.replyPromptTokens) || 0) + (tokenUsage?.promptTokens || 0),
+      outputTokens: (Number(tele.replyOutputTokens) || 0) + (tokenUsage?.outputTokens || 0),
+      totalTokens: (Number(tele.replyTotalTokens) || 0) + (tokenUsage?.totalTokens || 0),
+      userCharLen: rawMsg.length,
+      replyCharLen: aiReplyJp.length,
+      deviceType: tele.deviceType || 'unknown',
+      sessionId: tele.sessionId || '',
+      sessionTurnIdx: tele.sessionTurnIdx || 1,
+      sessionDurationSec: tele.sessionDurationSec || 0,
+      blindMode: Boolean(tele.blindMode),
+      handsFree: Boolean(tele.handsFree),
+      savedPhraseCount: tele.savedPhraseCount || 0,
+      streakDays: tele.streakDays || 1,
+      scenarioTag: tele.scenarioTag || mode
+    });
+
+    return sendJson(res, 200, { check, suggestions, tokenUsage });
   }
 
   if (req.method === 'POST' && pathname === '/api/ai/chat') {

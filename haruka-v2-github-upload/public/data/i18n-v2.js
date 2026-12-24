@@ -36,7 +36,7 @@ window.HARUKA_I18N = {
     micRecording: '🔴 녹음중',
     micReset: '↺ 리셋',
     micResetDone: '녹음·입력을 초기화했어요',
-    roleTags: { friend: '친구', teacher: '선생님', boss: '팀장', staff: '점원', debate: '토론', opic: '코치', crisis: '돌발', tmi: '문화' },
+    roleTags: { gf: '여자친구', bf: '남자친구', friend: '친구', teacher: '선생님', boss: '상사', staff: '점원', debate: '토론', opic: '코치', crisis: '돌발', tmi: '문화' },
     switchLabels: {
       toggleAutoSpeak: 'AI 대답 자동으로 읽어주기',
       toggleBlindListening: '블라인드 리스닝 모드 (탭해서 글자 보기)',
@@ -113,7 +113,7 @@ window.HARUKA_I18N = {
     micRecording: '🔴 録音中',
     micReset: '↺ リセット',
     micResetDone: '入力をリセットしました',
-    roleTags: { friend: '友達', teacher: '先生', boss: '上司', staff: '店員', debate: '討論', opic: 'コーチ', crisis: 'トラブル', tmi: '文化' },
+    roleTags: { gf: '女友達', bf: '男友達', friend: '友達', teacher: '先生', boss: '上司', staff: '店員', debate: '討論', opic: 'コーチ', crisis: 'トラブル', tmi: '文化' },
     switchLabels: {
       toggleAutoSpeak: 'AIの返事を自動で読み上げる',
       toggleBlindListening: 'ブラインドリスニング (タップで表示)',
@@ -190,7 +190,7 @@ window.HARUKA_I18N = {
     micRecording: '🔴 Rec',
     micReset: '↺ Reset',
     micResetDone: 'Cleared input',
-    roleTags: { friend: 'Friend', teacher: 'Tutor', boss: 'Manager', staff: 'Staff', debate: 'Debate', opic: 'Coach', crisis: 'Crisis', tmi: 'Culture' },
+    roleTags: { gf: 'Girlfriend', bf: 'Boyfriend', friend: 'Friend', teacher: 'Tutor', boss: 'Boss', staff: 'Staff', debate: 'Debate', opic: 'Coach', crisis: 'Crisis', tmi: 'Culture' },
     switchLabels: {
       toggleAutoSpeak: 'Auto-play AI voice replies',
       toggleBlindListening: 'Blind listening mode (tap to reveal)',
@@ -267,7 +267,7 @@ window.HARUKA_I18N = {
     micRecording: '🔴 录音中',
     micReset: '↺ 重置',
     micResetDone: '已清空输入',
-    roleTags: { friend: '朋友', teacher: '老师', boss: '上司', staff: '店员', debate: '辩论', opic: '教练', crisis: '突发', tmi: '文化' },
+    roleTags: { gf: '女朋友', bf: '男朋友', friend: '朋友', teacher: '老师', boss: '上司', staff: '店员', debate: '辩论', opic: '教练', crisis: '突发', tmi: '文化' },
     switchLabels: {
       toggleAutoSpeak: '自动朗读 AI 回复',
       toggleBlindListening: '盲听模式 (点击显示文字)',
@@ -344,7 +344,7 @@ window.HARUKA_I18N = {
     micRecording: '🔴 Grabando',
     micReset: '↺ Borrar',
     micResetDone: 'Entrada borrada',
-    roleTags: { friend: 'Amigo', teacher: 'Profe', boss: 'Jefe', staff: 'Staff', debate: 'Debate', opic: 'Coach', crisis: 'Crisis', tmi: 'Cultura' },
+    roleTags: { gf: 'Amiga', bf: 'Amigo', friend: 'Amigo', teacher: 'Profe', boss: 'Jefe', staff: 'Staff', debate: 'Debate', opic: 'Coach', crisis: 'Crisis', tmi: 'Cultura' },
     switchLabels: {
       toggleAutoSpeak: 'Reproducir voz de IA automáticamente',
       toggleBlindListening: 'Modo escucha ciega (toca para ver)',
