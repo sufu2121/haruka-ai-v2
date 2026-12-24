@@ -2229,7 +2229,6 @@
     renderMessages();
     if (state.autoSpeak) speak(openingJp, DATING_PERSONA, lang);
     else prefetchTts(openingJp, DATING_PERSONA, lang);
-    showToast('💘 새로운 소개팅 상대가 입장했어요!');
   }
 
   function openPlanModal() {
@@ -2579,6 +2578,24 @@
     } catch (_) {}
   }
 
+  function setCertBarCollapsed(collapsed) {
+    const bar = $('#opicInlineBar');
+    const btn = $('#btnToggleCertBar');
+    if (!bar || !btn) return;
+    bar.classList.toggle('collapsed', Boolean(collapsed));
+    btn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    btn.textContent = collapsed ? '▾ 설정' : '▴ 접기';
+  }
+
+  function syncCertBarSummary() {
+    const el = $('#certBarSummary');
+    if (!el) return;
+    const exam = state.certExam || 'opic';
+    const labels = { opic: '🇺🇸 OPIc', ielts: '🇬🇧 IELTS', jlpt: '🇯🇵 JLPT', hskk: '🇨🇳 HSKK', dele: '🇪🇸 DELE', topik: '🇰🇷 TOPIK' };
+    const gradeMap = { ALL: '전체', IM: '초급/IM', IH: '중급/IH', AL: '고급/AL' };
+    el.textContent = `🎓 ${labels[exam] || '🇺🇸 OPIc'} · ${gradeMap[state.opicGrade || 'ALL'] || '전체'}`;
+  }
+
   function renderModeInlineStrip() {
     const strip = $('#modeInlineStrip');
     const opicBar = $('#opicInlineBar');
@@ -2593,6 +2610,7 @@
     strip.classList.toggle('hidden', !showOpic && !showTmi);
     opicBar.classList.toggle('hidden', !showOpic);
     tmiBar.classList.toggle('hidden', !showTmi);
+    if (showOpic) syncCertBarSummary();
   }
 
   function renderHeader() {
@@ -2609,11 +2627,9 @@
     }
     const inp = $('#chatInput');
     if (inp) {
-      const phMap = t('placeholderByLang');
-      const defaultPh = (phMap && phMap[effectiveMyLang]) || 'Speak or type...';
       inp.placeholder = state.handsFree
-        ? `Hands-Free ON · ${state.handsFreeSilenceSec || 3}s`
-        : defaultPh;
+        ? `핸즈프리 ON · ${state.handsFreeSilenceSec || 3}초`
+        : '편하게 말해 보세요...';
     }
     renderDrawerState();
     renderModeInlineStrip();
@@ -2638,32 +2654,35 @@
     });
   }
 
+  let modeSuggestionsOpen = false;
+
   function renderPersonaBar() {
+    const sugActive = modeSuggestionsOpen ? ' active' : '';
     if (state.mode === 'opic') {
       $('#personaBar').innerHTML = `
-        <button class="persona-pill active" data-mode-action="opic_random" type="button">🎲 다음 OPIc 기출 문제</button>
-        <button class="persona-pill" data-mode-action="free" type="button">💬 자유 대화로 돌아가기</button>
+        <button class="persona-pill active" data-mode-action="opic_random" type="button">🎲 다음 문제</button>
+        <button class="persona-pill${sugActive}" data-toggle-suggestions="1" type="button">💡 추천 예시답변</button>
       `;
       return;
     }
     if (state.mode === 'dating') {
       $('#personaBar').innerHTML = `
-        <button class="persona-pill active" data-mode-action="dating" type="button">💘 새 소개팅 매칭</button>
-        <button class="persona-pill" data-mode-action="free" type="button">💬 자유 대화로 돌아가기</button>
+        <button class="persona-pill active" data-mode-action="dating" type="button">💘 새 소개팅</button>
+        <button class="persona-pill${sugActive}" data-toggle-suggestions="1" type="button">💡 추천 예시답변</button>
       `;
       return;
     }
     if (state.mode === 'crisis') {
       $('#personaBar').innerHTML = `
         <button class="persona-pill active" data-mode-action="crisis" type="button">⚡ 다음 돌발상황</button>
-        <button class="persona-pill" data-mode-action="free" type="button">💬 자유 대화로 돌아가기</button>
+        <button class="persona-pill${sugActive}" data-toggle-suggestions="1" type="button">💡 추천 예시답변</button>
       `;
       return;
     }
     if (state.mode === 'tmi') {
       $('#personaBar').innerHTML = `
-        <button class="persona-pill active" data-mode-action="tmi" type="button">🌍 다음 문화 TMI</button>
-        <button class="persona-pill" data-mode-action="free" type="button">💬 자유 대화로 돌아가기</button>
+        <button class="persona-pill active" data-mode-action="tmi" type="button">🌍 다음 TMI</button>
+        <button class="persona-pill${sugActive}" data-toggle-suggestions="1" type="button">💡 추천 예시답변</button>
       `;
       return;
     }
@@ -2894,17 +2913,30 @@
     const el = $('#topicChips');
     if (!el) return;
     const convKey = getActiveConversationKey();
-    if (!state.showTopicChips || sendingPersonaId === convKey) {
+    const isSpecialMode = ['opic', 'dating', 'crisis', 'tmi'].includes(state.mode);
+    if ((isSpecialMode && !modeSuggestionsOpen) || (!isSpecialMode && !state.showTopicChips) || sendingPersonaId === convKey) {
       el.classList.add('hidden');
       el.innerHTML = '';
       return;
     }
-    const msgs = getMessages(convKey, state.mode === 'opic' ? getCertExamLang() : state.lang);
+    const effectiveLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
+    const msgs = getMessages(convKey, effectiveLang);
     const lastAi = [...msgs].reverse().find((m) => m.role === 'ai');
     const p = getActivePersonaObj();
-    const list = (lastAi && Array.isArray(lastAi.suggestions) && lastAi.suggestions.length > 0)
+    let list = (lastAi && Array.isArray(lastAi.suggestions) && lastAi.suggestions.length > 0)
       ? lastAi.suggestions
       : (msgs.length === 1 && !lastAi?.metaTag && Array.isArray(p.defaultOpening.suggestions) ? p.defaultOpening.suggestions : []);
+
+    if (!list.length && isSpecialMode) {
+      const fallbacks = {
+        en: ["Actually, I'd love to share my experience about that.", "To be honest, it was unforgettable for a few reasons.", "Let me give you a specific example from recently."],
+        ja: ['実は最近それについて面白い経験があったんです。', '正直に言うと、いくつか理由があります。', '具体的な例を挙げて説明してみますね。'],
+        zh: ['说实话，我最近正好有相关的经历。', '我觉得主要有两三个原因。', '让我举一个具体的例子吧。'],
+        es: ['La verdad es que tengo una experiencia muy interesante sobre eso.', 'Creo que hay dos razones principales.', 'Déjame darte un ejemplo concreto.'],
+        ko: ['솔직히 최근에 이와 관련된 재미있는 경험이 있었어요.', '가장 큰 이유는 두 가지 정도라고 생각해요.', '구체적인 예시를 하나 들어볼게요.']
+      };
+      list = fallbacks[effectiveLang] || fallbacks.en;
+    }
 
     if (!list.length) {
       el.classList.add('hidden');
@@ -4028,6 +4060,7 @@
       state.mode = 'tmi';
       const convKey = `tmi_${state.lang}`;
       const t = await pickFreshTmi(state.lang, state.tmiRegion);
+      modeSuggestionsOpen = false;
       state.conversations[convKey] = [t];
       await saveState();
       renderHeader();
@@ -4035,17 +4068,18 @@
       renderMessages();
       if (state.autoSpeak) speak(t.jp, TMI_PERSONA, state.lang);
       else prefetchTts(t.jp, TMI_PERSONA, state.lang);
-      showToast(`🌍 ${t.tmiCountry || '세계'} 문화 TMI 대화를 시작했어요!`);
       return;
     }
 
     if (action === 'dating') {
+      modeSuggestionsOpen = false;
       await startRandomDating();
       return;
     }
 
     if (action === 'crisis') {
       state.mode = 'crisis';
+      modeSuggestionsOpen = false;
       const convKey = `crisis_${state.lang}`;
       const c = await pickFreshCrisis(state.lang);
       state.conversations[convKey] = [c];
@@ -4055,19 +4089,18 @@
       renderMessages();
       if (state.autoSpeak) speak(c.jp, CRISIS_PERSONA, state.lang);
       else prefetchTts(c.jp, CRISIS_PERSONA, state.lang);
-      showToast('⚡ 돌발상황 발생! 자연스럽게 대처해 보세요!');
       return;
     }
 
     if (action === 'free') {
       state.mode = 'free';
+      modeSuggestionsOpen = false;
       syncActivePersonaForLang(state.lang);
       await saveState();
       renderHeader();
       renderPersonaBar();
       renderMessages();
       prefetchActiveOpening();
-      showToast('💬 자유 대화 모드로 전환했어요');
       return;
     }
 
@@ -4083,32 +4116,32 @@
       renderMessages();
       if (state.autoSpeak) speak(opening.jp, getActivePersonaObj(), state.lang);
       else prefetchTts(opening.jp, getActivePersonaObj(), state.lang);
-      showToast('🎲 AI가 새로운 주제로 먼저 말을 걸었어요!');
       return;
     }
 
     if (action === 'opic_coach') {
       state.mode = 'opic';
+      modeSuggestionsOpen = false;
       await saveState();
       renderHeader();
       renderPersonaBar();
       renderMessages();
       prefetchActiveOpening();
-      showToast('🎯 OPIc 엄격 코칭 모드 시작!');
       return;
     }
 
     if (action === 'opic_random') {
       state.mode = 'opic';
+      modeSuggestionsOpen = false;
       const q = await pickFreshOpicQuestion(state.opicGrade);
       state.conversations.opic_coach_eva = [q];
       await saveState();
       renderHeader();
       renderPersonaBar();
       renderMessages();
-      if (state.autoSpeak) speak(q.jp, OPIC_PERSONA, 'en');
-      else prefetchTts(q.jp, OPIC_PERSONA, 'en');
-      showToast(`🎲 OPIc 실전 기출 출제 (${state.opicGrade === 'ALL' ? '전체' : state.opicGrade})`);
+      setCertBarCollapsed(true);
+      if (state.autoSpeak) speak(q.jp, OPIC_PERSONA, getCertExamLang());
+      else prefetchTts(q.jp, OPIC_PERSONA, getCertExamLang());
     }
   }
 
@@ -4248,8 +4281,6 @@
         renderPersonaBar();
         saveState();
         prefetchActiveOpening();
-        const names = { US: '🇺🇸 미국 성우 6명', UK: '🇬🇧 영국 런던 성우 4명', AU: '🇦🇺 호주 시드니 성우 4명' };
-        showToast(`${names[c] || c}으로 전환했어요`);
       });
     });
     document.addEventListener('click', (e) => {
@@ -4304,13 +4335,41 @@
           suggestions: []
         };
         state.conversations.opic_coach_eva = [msg];
+        modeSuggestionsOpen = false;
         renderHeader();
         renderMessages();
         saveState();
-        showToast(`🎓 ${info.label} 모드로 전환했어요!`);
+        setCertBarCollapsed(true);
         speak(msg.jp, null, info.lang);
       });
     });
+
+    // UI Scale Widget (default 92% compact scale)
+    const applyUiScale = (rawScale) => {
+      const s = Number(rawScale);
+      const valid = [0.85, 0.92, 1].includes(s) ? s : 0.92;
+      document.documentElement.style.setProperty('--ui-scale', String(valid));
+      try { localStorage.setItem('haruka_v2_ui_scale', String(valid)); } catch (_) {}
+      const valEl = $('#uiScaleVal');
+      if (valEl) valEl.textContent = `${Math.round(valid * 100)}%`;
+      document.querySelectorAll('#uiScaleChips .silence-chip').forEach((btn) => {
+        btn.classList.toggle('active', Math.abs(Number(btn.dataset.uiScale) - valid) < 0.01);
+      });
+    };
+    let savedUiScale = '0.92';
+    try { savedUiScale = localStorage.getItem('haruka_v2_ui_scale') || '0.92'; } catch (_) {}
+    applyUiScale(savedUiScale);
+    document.querySelectorAll('#uiScaleChips .silence-chip').forEach((btn) => {
+      btn.addEventListener('click', () => applyUiScale(btn.dataset.uiScale));
+    });
+
+    if ($('#btnToggleCertBar')) {
+      $('#btnToggleCertBar').addEventListener('click', () => {
+        const bar = $('#opicInlineBar');
+        if (bar) setCertBarCollapsed(!bar.classList.contains('collapsed'));
+      });
+    }
+    syncCertBarSummary();
 
     if ($('#btnCloseVocab')) $('#btnCloseVocab').addEventListener('click', () => { stopVocabAutoPlay(); $('#vocabModal').classList.add('hidden'); });
     if ($('#vocabLangTabs')) {
@@ -4611,9 +4670,8 @@
         state.conversations.opic_coach_eva = [q];
         await saveState();
         renderMessages();
-        if (state.autoSpeak) speak(q.jp, OPIC_PERSONA, 'en');
-        else prefetchTts(q.jp, OPIC_PERSONA, 'en');
-        showToast('🎲 새로운 OPIc 기출 문제를 출제했어요');
+        if (state.autoSpeak) speak(q.jp, OPIC_PERSONA, getCertExamLang());
+        else prefetchTts(q.jp, OPIC_PERSONA, getCertExamLang());
       } else if (state.mode === 'crisis') {
         const c = await pickFreshCrisis(state.lang);
         state.conversations[convKey] = [c];
@@ -4621,7 +4679,6 @@
         renderMessages();
         if (state.autoSpeak) speak(c.jp, CRISIS_PERSONA, state.lang);
         else prefetchTts(c.jp, CRISIS_PERSONA, state.lang);
-        showToast('⚡ 새로운 돌발상황을 출제했어요');
       } else if (state.mode === 'tmi') {
         const t = await pickFreshTmi(state.lang, state.tmiRegion);
         state.conversations[convKey] = [t];
@@ -4629,14 +4686,12 @@
         renderMessages();
         if (state.autoSpeak) speak(t.jp, TMI_PERSONA, state.lang);
         else prefetchTts(t.jp, TMI_PERSONA, state.lang);
-        showToast('🌍 새로운 문화 TMI를 꺼냈어요');
       } else {
         const opening = buildDefaultOpening(convKey, state.lang);
         state.conversations[convKey] = [opening];
         await saveState();
         renderMessages();
         prefetchTts(opening.jp, getActivePersonaObj(), state.lang);
-        showToast('새 대화를 시작했어요');
       }
     });
 
@@ -4717,6 +4772,14 @@
         state.tmiRegion = regionBtn.dataset.region || 'ALL';
         await saveState();
         renderHeader();
+        return;
+      }
+
+      const sugToggleBtn = e.target.closest('[data-toggle-suggestions]');
+      if (sugToggleBtn) {
+        modeSuggestionsOpen = !modeSuggestionsOpen;
+        renderPersonaBar();
+        renderTopicChips();
         return;
       }
 

@@ -75,23 +75,29 @@
 
     <!-- In-Mode Control Strip (Certification Exam / Culture TMI Region — shown only inside those modes) -->
     <div class="mode-inline-wrap hidden" id="modeInlineStrip">
-      <div class="mode-inline-bar hidden" id="opicInlineBar" style="flex-direction:column;align-items:stretch;gap:7px;">
-        <div class="grade-chips" id="certExamChips" role="group" aria-label="국가별 자격증 선택">
-          <button class="grade-chip active" data-cert-exam="opic" type="button">🇺🇸 OPIc</button>
-          <button class="grade-chip" data-cert-exam="ielts" type="button">🇬🇧 IELTS</button>
-          <button class="grade-chip" data-cert-exam="jlpt" type="button">🇯🇵 JLPT</button>
-          <button class="grade-chip" data-cert-exam="hskk" type="button">🇨🇳 HSKK</button>
-          <button class="grade-chip" data-cert-exam="dele" type="button">🇪🇸 DELE</button>
-          <button class="grade-chip" data-cert-exam="topik" type="button">🇰🇷 TOPIK</button>
+      <div class="mode-inline-bar cert-inline-bar hidden" id="opicInlineBar">
+        <div class="cert-bar-head">
+          <span class="cert-bar-summary" id="certBarSummary">🎓 🇺🇸 OPIc · 전체</span>
+          <div class="cert-bar-head-actions">
+            <button class="mode-inline-cta" data-mode-action="opic_random" type="button">🎲 기출 출제</button>
+            <button class="cert-collapse-btn" id="btnToggleCertBar" type="button" aria-expanded="true">▴ 접기</button>
+          </div>
         </div>
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-          <div class="grade-chips" id="opicGradeChips" role="group" aria-label="목표 등급">
+        <div class="cert-bar-body" id="certBarBody">
+          <div class="grade-chips cert-scroll-row" id="certExamChips" role="group" aria-label="국가별 자격증 선택">
+            <button class="grade-chip active" data-cert-exam="opic" type="button">🇺🇸 OPIc</button>
+            <button class="grade-chip" data-cert-exam="ielts" type="button">🇬🇧 IELTS</button>
+            <button class="grade-chip" data-cert-exam="jlpt" type="button">🇯🇵 JLPT</button>
+            <button class="grade-chip" data-cert-exam="hskk" type="button">🇨🇳 HSKK</button>
+            <button class="grade-chip" data-cert-exam="dele" type="button">🇪🇸 DELE</button>
+            <button class="grade-chip" data-cert-exam="topik" type="button">🇰🇷 TOPIK</button>
+          </div>
+          <div class="grade-chips cert-scroll-row" id="opicGradeChips" role="group" aria-label="목표 등급">
             <button class="grade-chip active" data-grade="ALL" type="button">전체</button>
             <button class="grade-chip" data-grade="IM" type="button">초급/IM</button>
             <button class="grade-chip" data-grade="IH" type="button">중급/IH</button>
             <button class="grade-chip" data-grade="AL" type="button">고급/AL</button>
           </div>
-          <button class="mode-inline-cta" data-mode-action="opic_random" type="button">🎲 기출 출제</button>
         </div>
       </div>
       <div class="mode-inline-bar hidden" id="tmiInlineBar">
@@ -165,7 +171,7 @@
             type="text"
             class="chat-input"
             maxlength="1000"
-            placeholder="일본어로 편하게 말해 보세요..."
+            placeholder="편하게 말해 보세요..."
             autocomplete="off"
           />
           <div class="input-actions">
@@ -422,6 +428,15 @@
         <div class="field">
           <label for="rangeSpeed">말하기 속도 <strong id="speedVal">1.00x</strong></label>
           <input id="rangeSpeed" type="range" min="0.8" max="1.6" step="0.05" value="1.00" />
+        </div>
+
+        <div class="field">
+          <label>화면 비율 (UI 크기) <strong id="uiScaleVal">92%</strong></label>
+          <div class="silence-chips" id="uiScaleChips" role="group" aria-label="화면 비율 조정">
+            <button class="silence-chip" data-ui-scale="0.85" type="button">85% 넓게</button>
+            <button class="silence-chip active" data-ui-scale="0.92" type="button">92% 추천</button>
+            <button class="silence-chip" data-ui-scale="1.00" type="button">100% 크게</button>
+          </div>
         </div>
 
         <hr class="settings-divider" />
