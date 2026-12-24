@@ -1622,7 +1622,7 @@ async function callGeminiJsonWithFailover({
       temperature,
       maxOutputTokens
     };
-    if (model === 'gemini-3.5-flash' || model === 'gemini-3.6-flash') {
+    if (/gemini-(2\.5|3\.)/i.test(model)) {
       generationConfig.thinkingConfig = { thinkingBudget: 0 };
     }
 
@@ -2842,7 +2842,7 @@ reading (Hiragana/Pinyin/IPA), meaning (<=30 chars in ${uiLangNames[uiLang]}), e
     const pName = stripSingleLine(body.persona?.name || 'Haruka', 60);
     const pRole = stripSingleLine(body.persona?.role || 'Friend', 80);
     const pStyle = stripSingleLine(body.persona?.speechStyle || 'Natural everyday tone', 200);
-    const memoryContext = stripSingleLine(body.memoryContext || '', 920);
+    const memoryContext = stripSingleLine(body.memoryContext || '', 420);
     const missionWords = Array.isArray(body.missionWords)
       ? body.missionWords.map((w) => stripControlChars(w, 30)).filter(Boolean).slice(0, 3)
       : [];
@@ -2866,13 +2866,11 @@ reading (Hiragana/Pinyin/IPA), meaning (<=30 chars in ${uiLangNames[uiLang]}), e
             ? `Fun cultural TMI banter about ${stripControlChars(body.tmiContext.countryKo || '', 40)} - ${stripControlChars(body.tmiContext.titleKo, 80)}.`
             : `Persona: ${pName} (${pRole}). Style: ${pStyle}.`)));
 
-    const systemInstruction = `Respond naturally like a real human in ${uiLangNames[lang]} (1-2 concise conversational sentences, level: ${level}).
-${modeHint}
-- STRICT SAFETY: Always keep conversation PG-13, wholesome, and respectful. Politely deflect any explicit sexual, violent, hateful, or illegal requests.
-- User speaks in ${uiLangNames[userSpeakLang]}. Infer intent even with slight STT typos.
-- reply.jp: Your natural reply in ${uiLangNames[lang]}.
-- reply.ko: Natural translation of reply.jp in ${uiLangNames[uiLang]}.${includeReading ? `\n- reply.reading: Easy phonetic reading of reply.jp (${lang === 'ja' ? 'Hiragana' : (lang === 'ko' ? 'Romanization' : `phonetic reading in ${uiLangNames[uiLang]}`)}).` : ''}${includeReading && ['en', 'zh', 'es'].includes(lang) ? `\n- reply.ipa: ${lang === 'zh' ? 'Pinyin with tone marks' : 'Accurate IPA'}.` : ''}
-- newMemory: If user shared a memorable personal fact, 1 short line in ${uiLangNames[uiLang]}; else "".${memoryContext ? `\n- Remembered user facts:\n${memoryContext}` : ''}${missionWords.length ? `\n- Gently encourage using: ${missionWords.join(', ')}` : ''}`;
+    const systemInstruction = `Reply naturally like a real human in ${uiLangNames[lang]} (1-2 short conversational sentences, level: ${level}). ${modeHint}
+Keep PG-13. User speaks ${uiLangNames[userSpeakLang]}.
+reply.jp: reply in ${uiLangNames[lang]}.
+reply.ko: translation in ${uiLangNames[uiLang]}.${includeReading ? ` reply.reading: ${lang === 'ja' ? 'Hiragana' : (lang === 'ko' ? 'Romanization' : `phonetic in ${uiLangNames[uiLang]}`)}.` : ''}${includeReading && ['en', 'zh', 'es'].includes(lang) ? ` reply.ipa: ${lang === 'zh' ? 'Pinyin' : 'IPA'}.` : ''}
+newMemory: 1 short user fact in ${uiLangNames[uiLang]} or "".${memoryContext ? ` Facts: ${memoryContext}` : ''}${missionWords.length ? ` Encourage: ${missionWords.join(', ')}` : ''}`;
 
     const replyProps = { jp: { type: 'STRING' }, ko: { type: 'STRING' } };
     const replyReq = ['jp', 'ko'];
@@ -2905,9 +2903,9 @@ ${modeHint}
         systemInstruction,
         contents,
         responseSchema: fastSchema,
-        temperature: 0.75,
-        maxOutputTokens: 260,
-        timeoutMs: 7000,
+        temperature: 0.7,
+        maxOutputTokens: 185,
+        timeoutMs: 5500,
         apiKey
       }));
     } catch (err) {

@@ -913,7 +913,8 @@
   async function openWordLookup(word, context) {
     const cleanWord = String(word || '').trim();
     if (!cleanWord) return;
-    const lang = state.mode === 'opic' ? getCertExamLang() : (state.lang || 'ja');
+    const isVocabOpen = $('#vocabModal') && !$('#vocabModal').classList.contains('hidden');
+    const lang = isVocabOpen ? (vocabViewLang || 'ja') : (state.mode === 'opic' ? getCertExamLang() : (state.lang || 'ja'));
     const uiLang = getEffectiveUiLang();
     const cacheKey = `${lang}:${uiLang}:${cleanWord.toLowerCase()}`;
 
@@ -2028,9 +2029,9 @@
     $('#vocabCounter').textContent = `${(vocabCursor % deck.length) + 1} / ${deck.length}`;
     $('#vocabWord').textContent = item.word;
     $('#vocabReading').textContent = `${item.reading} · ${item.meaning}`;
-    $('#vocabExMain').textContent = item.example;
+    $('#vocabExMain').innerHTML = renderTappableText(item.example || '', vocabViewLang, item.example || '');
     $('#vocabExKo').textContent = item.exampleKo;
-    $('#vocabBridgeDesc').textContent = `오늘의 단어 3개(${activeMissionWords.join(' · ')})를 대화 미션으로 들고 바로 수다를 떨어보세요.`;
+    if ($('#vocabBridgeDesc')) $('#vocabBridgeDesc').textContent = '';
   }
 
   function openVocabModal() {
@@ -2341,7 +2342,8 @@
   }
 
   function renderQuizCard() {
-    const lang = state.mode === 'opic' ? getCertExamLang() : (state.lang || 'ja');
+    const isVocabOpen = $('#vocabModal') && !$('#vocabModal').classList.contains('hidden');
+    const lang = isVocabOpen ? (vocabViewLang || 'ja') : (state.mode === 'opic' ? getCertExamLang() : (state.lang || 'ja'));
     const list = QUIZ_BY_LANG[lang] || QUIZ_BY_LANG.ja || [];
     if (!list.length) return;
     const q = list[quizCursor % list.length];
@@ -3027,10 +3029,10 @@
     state.conversations[targetConvKey] = msgs.filter((m) => m.role !== 'notice');
     const activeMsgs = state.conversations[targetConvKey];
 
-    // Slim history to last 6 turns with text/jp only (~70% smaller upload payload!)
+    // Slim history to last 4 turns with text/jp only for <1.5s ultra-fast TTFT!
     const historySnapshot = activeMsgs
       .filter((m) => m.role === 'user' || m.role === 'ai')
-      .slice(-6)
+      .slice(-4)
       .map((m) => (m.role === 'user' ? { role: 'user', text: m.text } : { role: 'ai', jp: m.jp }));
     const userMsg = {
       role: 'user',
@@ -3077,7 +3079,12 @@
         includeSuggestions: state.showTopicChips !== false,
         apiKey: config.apiKey || '',
         model: config.model || VALID_MODELS[0],
-        persona: targetPersona,
+        persona: targetPersona ? {
+          id: targetPersona.id,
+          name: targetPersona.name,
+          role: targetPersona.role,
+          speechStyle: targetPersona.speechStyle
+        } : null,
         memoryContext: buildMemoryContextString(userMessage, targetPersona?.id),
         missionWords: activeMissionWords,
         datingContext: targetMode === 'dating' ? `${datingSession.scenario?.ctx || ''} (Current affinity: ${datingSession.affinity}%, Turn ${datingSession.turn}/${datingSession.maxTurns})` : '',
@@ -4461,6 +4468,17 @@
     syncCertBarSummary();
 
     if ($('#btnCloseVocab')) $('#btnCloseVocab').addEventListener('click', () => { stopVocabAutoPlay(); $('#vocabModal').classList.add('hidden'); });
+    if ($('#btnToggleVocabBar')) {
+      $('#btnToggleVocabBar').addEventListener('click', () => {
+        const bar = $('#vocabStickyBar');
+        const btn = $('#btnToggleVocabBar');
+        if (!bar || !btn) return;
+        const nextCollapsed = !bar.classList.contains('collapsed');
+        bar.classList.toggle('collapsed', nextCollapsed);
+        btn.setAttribute('aria-expanded', nextCollapsed ? 'false' : 'true');
+        btn.textContent = nextCollapsed ? '▾ 필터' : '▴ 접기';
+      });
+    }
     if ($('#vocabLangTabs')) {
       $('#vocabLangTabs').addEventListener('click', (e) => {
         const b = e.target.closest('[data-vlang]');
@@ -5010,7 +5028,8 @@
 
       const quizOpt = e.target.closest('.quiz-opt-btn');
       if (quizOpt && !quizOpt.disabled) {
-        const lang = state.mode === 'opic' ? getCertExamLang() : (state.lang || 'ja');
+        const isVocabOpen = $('#vocabModal') && !$('#vocabModal').classList.contains('hidden');
+    const lang = isVocabOpen ? (vocabViewLang || 'ja') : (state.mode === 'opic' ? getCertExamLang() : (state.lang || 'ja'));
         const list = QUIZ_BY_LANG[lang] || QUIZ_BY_LANG.ja || [];
         const q = list[quizCursor % list.length];
         const isCorrect = quizOpt.dataset.quizCorrect === '1';

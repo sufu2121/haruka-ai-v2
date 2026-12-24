@@ -602,9 +602,12 @@
     <div class="modal-card v2-sheet fullscreen-sheet">
       <div class="modal-head">
         <h2>📚 5개국어 단어장</h2>
-        <button id="btnCloseVocab" class="close-btn" type="button">✕</button>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="btnToggleVocabBar" class="cert-collapse-btn" type="button" aria-expanded="true">▴ 접기</button>
+          <button id="btnCloseVocab" class="close-btn" type="button">✕</button>
+        </div>
       </div>
-      <div class="wb-sticky-bar">
+      <div class="wb-sticky-bar" id="vocabStickyBar">
         <div class="wb-lang-tabs" id="vocabLangTabs" role="tablist">
           <button class="wb-tab active" data-vlang="ja" type="button">🇯🇵 일본어</button>
           <button class="wb-tab" data-vlang="en" type="button">🇺🇸 영어</button>
@@ -642,11 +645,6 @@
             <button class="sm2-btn" data-sm2="again" type="button">몰라요 (오답)</button>
             <button class="sm2-btn rose" data-sm2="good" type="button">애매 (1일)</button>
             <button class="sm2-btn green" data-sm2="easy" type="button">완벽 ✓ (7일)</button>
-          </div>
-          <div class="vocab-bridge-card">
-            <div class="bridge-title">💬 외운 단어 바로 입으로 써먹기</div>
-            <div class="bridge-desc" id="vocabBridgeDesc">오늘의 단어 3개를 대화 미션으로 들고 바로 수다를 떨어보세요.</div>
-            <button id="btnStartVocabMission" class="primary-btn full" type="button">이 3단어로 AI 대화 시작 →</button>
           </div>
         </div>
 
