@@ -20,6 +20,7 @@ const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '')
 const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || '').trim();
 const DASHSCOPE_API_KEY = (process.env.DASHSCOPE_API_KEY || '').trim();
 const DASHSCOPE_BASE_URL = (process.env.DASHSCOPE_BASE_URL || 'https://dashscope-intl.aliyuncs.com').trim().replace(/\/+$/, '');
+const GOOGLE_TTS_API_KEY = (process.env.GOOGLE_TTS_API_KEY || '').trim();
 const GROQ_API_KEY = (process.env.GROQ_API_KEY || '').trim();
 const ADMIN_PIN = (process.env.ADMIN_PIN || '4123').trim();
 
@@ -1091,6 +1092,63 @@ async function synthesizeEdgeNeural(text, voice, rate, pitchHz = 0) {
   throw lastErr || new Error('Edge TTS failed');
 }
 
+// ---------- Google Cloud TTS Chirp 3: HD (1M Free Chars/Mo, 100% Native 5-Language Voices) ----------
+const CHIRP3_LANG_CODE = {
+  ja: 'ja-JP',
+  en: 'en-US',
+  ko: 'ko-KR',
+  zh: 'cmn-CN',
+  es: 'es-ES'
+};
+
+const CHIRP3_VOICE_BY_QWEN = {
+  // Female native Chirp 3 HD voices
+  'Ono Anna': 'Aoede', 'Vivian': 'Aoede', 'Sohee': 'Aoede', 'Cherry': 'Aoede', 'Sonrisa': 'Aoede',
+  'Maia': 'Kore', 'Jennifer': 'Kore', 'Serena': 'Kore', 'Jada': 'Kore', 'Katerina': 'Kore',
+  'Momo': 'Leda', 'Bella': 'Leda', 'Chelsie': 'Leda', 'Sunny': 'Leda', 'Kiki': 'Leda',
+  // Male native Chirp 3 HD voices
+  'Moon': 'Puck', 'Aiden': 'Puck', 'Kai': 'Puck', 'Ethan': 'Puck', 'Bodega': 'Puck',
+  'Elias': 'Charon', 'Arthur': 'Charon', 'Vincent': 'Charon', 'Marcus': 'Charon', 'Eldric Sage': 'Charon',
+  'Neil': 'Fenrir', 'Ryan': 'Fenrir', 'Lenn': 'Fenrir', 'Dylan': 'Fenrir', 'Andre': 'Fenrir'
+};
+
+// Only use Qwen3-TTS for voices whose native language matches the target language (zero foreign accent!)
+const QWEN_NATIVE_BY_LANG = {
+  zh: new Set(['Cherry', 'Ethan', 'Jada', 'Marcus', 'Dylan', 'Sunny']),
+  ko: new Set(['Sohee']),
+  ja: new Set(['Ono Anna']),
+  en: new Set(['Vivian', 'Aiden', 'Jennifer', 'Ryan']),
+  es: new Set(['Sonrisa', 'Bodega'])
+};
+
+async function synthesizeGoogleChirp3Tts(text, lang, qwenVoice, edgeVoice) {
+  if (!GOOGLE_TTS_API_KEY) throw new Error('GOOGLE_TTS_API_KEY not configured');
+  const langCode = CHIRP3_LANG_CODE[lang] || 'ja-JP';
+  const isMale = /Keita|Andrew|Brian|Eric|Guy|Christopher|Yunjian|Yunxi|Yunxia|Yunyang|Alvaro|Jorge|InJoon|Hyunsu/i.test(String(edgeVoice || ''));
+  const speakerName = CHIRP3_VOICE_BY_QWEN[qwenVoice] || (isMale ? 'Puck' : 'Aoede');
+  const voiceName = `${langCode}-Chirp3-HD-${speakerName}`;
+  const endpoint = `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(GOOGLE_TTS_API_KEY)}`;
+  const resp = await requestBuffer(endpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json; charset=utf-8' },
+    body: JSON.stringify({
+      input: { text },
+      voice: { languageCode: langCode, name: voiceName },
+      audioConfig: { audioEncoding: 'MP3' }
+    }),
+    timeout: 8000
+  });
+  if (resp.statusCode < 200 || resp.statusCode >= 300) {
+    throw new Error(`Chirp3 HTTP ${resp.statusCode}`);
+  }
+  const parsed = JSON.parse(resp.buffer.toString('utf8'));
+  const b64 = String(parsed?.audioContent || '');
+  if (!b64) throw new Error('Chirp3 empty audio');
+  const buf = Buffer.from(b64, 'base64');
+  if (buf.length < 200) throw new Error('Chirp3 audio too short');
+  return buf;
+}
+
 // ---------- Alibaba DashScope Qwen3-TTS Flash (Official Commercial 5-Language Neural TTS — 30 Unique Preset Voices) ----------
 const QWEN_LANG_MAP = {
   ja: 'Japanese',
@@ -1193,9 +1251,21 @@ async function handleTTS(req, res, parsedUrl) {
     }
   }
 
-  // 2) Alibaba DashScope Qwen3-TTS Flash (Commercial-Safe, Ultra-Natural 5-Language Neural TTS)
-  if (DASHSCOPE_API_KEY) {
-    const qVoice = pickQwenVoiceFromEdge(edgeVoice, rawQwenVoice);
+  // 2) Google Cloud TTS Chirp 3: HD (1M Free Chars/Mo, 100% Native Accent for All 5 Languages!)
+  if (GOOGLE_TTS_API_KEY) {
+    const chKey = `ch3:${lang}:${rawQwenVoice || edgeVoice}:${text}`;
+    try {
+      const mp3 = await fetchOrCoalesceTts(chKey, () => synthesizeGoogleChirp3Tts(text, lang, rawQwenVoice, edgeVoice));
+      return sendAudioBuffer(res, mp3, 'audio/mpeg', 'chirp3');
+    } catch (err) {
+      console.error('[Chirp3 fallback]:', err.message);
+    }
+  }
+
+  // 3) Alibaba DashScope Qwen3-TTS Flash (Native-matched voices only — prevents foreign-accent cross-lingual artifacts!)
+  const qVoice = pickQwenVoiceFromEdge(edgeVoice, rawQwenVoice);
+  const isNativeQwen = Boolean(QWEN_NATIVE_BY_LANG[lang]?.has(qVoice));
+  if (DASHSCOPE_API_KEY && isNativeQwen) {
     const qKey = `qw:${lang}:${qVoice}:${text}`;
     try {
       const audioBuf = await fetchOrCoalesceTts(qKey, () => synthesizeQwenTts(text, lang, edgeVoice, qVoice));
@@ -2336,7 +2406,7 @@ async function handleApi(req, res, parsedUrl) {
     const safetyHit = checkSafetyGuardrail(rawMsg);
     if (safetyHit) return sendJson(res, 200, { ...safetyHit, safetyBlocked: true });
 
-    const mode = ['free', 'opic', 'crisis', 'tmi'].includes(body.mode) ? body.mode : 'free';
+    const mode = ['free', 'opic', 'crisis', 'tmi', 'dating'].includes(body.mode) ? body.mode : 'free';
     const rawLang = String(body.lang || 'ja');
     const lang = mode === 'opic' ? 'en' : (['ja', 'en', 'zh', 'es', 'ko'].includes(rawLang) ? rawLang : 'ja');
     const rawUserSpeakLang = String(body.userSpeakLang || lang);
@@ -2360,11 +2430,13 @@ async function handleApi(req, res, parsedUrl) {
 
     const modeHint = mode === 'opic'
       ? 'You are Emma, a crisp OPIc examiner. React briefly and ask 1 sharp follow-up question.'
-      : (mode === 'crisis' && body.crisisContext?.missionKo
-        ? `Crisis roleplay (${body.crisisContext.category || 'everyday'}). Stay in character. User mission: ${stripControlChars(body.crisisContext.missionKo, 180)}`
-        : (mode === 'tmi' && body.tmiContext?.titleKo
-          ? `Fun cultural TMI banter about ${stripControlChars(body.tmiContext.countryKo || '', 40)} - ${stripControlChars(body.tmiContext.titleKo, 80)}.`
-          : `Persona: ${pName} (${pRole}). Style: ${pStyle}.`));
+      : (mode === 'dating'
+        ? `Visual-novel blind date roleplay! You are ${pName} (${pRole}). ${stripControlChars(body.datingContext || 'Warm, slightly shy, charming first blind date at a cozy cafe.', 260)} React emotionally and romantically/playfully like a real first date!`
+        : (mode === 'crisis' && body.crisisContext?.missionKo
+          ? `Crisis roleplay (${body.crisisContext.category || 'everyday'}). Stay in character. User mission: ${stripControlChars(body.crisisContext.missionKo, 180)}`
+          : (mode === 'tmi' && body.tmiContext?.titleKo
+            ? `Fun cultural TMI banter about ${stripControlChars(body.tmiContext.countryKo || '', 40)} - ${stripControlChars(body.tmiContext.titleKo, 80)}.`
+            : `Persona: ${pName} (${pRole}). Style: ${pStyle}.`)));
 
     const systemInstruction = `Respond naturally like a real human in ${uiLangNames[lang]} (1-2 concise conversational sentences, level: ${level}).
 ${modeHint}
@@ -2435,7 +2507,7 @@ ${modeHint}
     const aiReplyJp = typeof body.aiReplyJp === 'string' ? stripControlChars(body.aiReplyJp, 600) : '';
     if (!rawMsg) return sendJson(res, 400, { error: 'userMessage required' });
 
-    const mode = ['free', 'opic', 'crisis', 'tmi'].includes(body.mode) ? body.mode : 'free';
+    const mode = ['free', 'opic', 'crisis', 'tmi', 'dating'].includes(body.mode) ? body.mode : 'free';
     const rawLang = String(body.lang || 'ja');
     const lang = mode === 'opic' ? 'en' : (['ja', 'en', 'zh', 'es', 'ko'].includes(rawLang) ? rawLang : 'ja');
     const rawUiLang = String(body.uiLang || 'ko');
@@ -2564,7 +2636,7 @@ Evaluate the user's utterance and return JSON ONLY:
       return sendJson(res, 400, { error: '메시지를 입력해 주세요.' });
     }
 
-    const mode = ['free', 'opic', 'crisis', 'tmi'].includes(body.mode) ? body.mode : 'free';
+    const mode = ['free', 'opic', 'crisis', 'tmi', 'dating'].includes(body.mode) ? body.mode : 'free';
     const rawLang = String(body.lang || 'ja');
     const lang = mode === 'opic' ? 'en' : (['ja', 'en', 'zh', 'es', 'ko'].includes(rawLang) ? rawLang : 'ja');
     const rawUserSpeakLang = String(body.userSpeakLang || lang);

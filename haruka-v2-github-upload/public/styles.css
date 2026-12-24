@@ -2798,3 +2798,266 @@ body.user-recording .liquid-orb {
   font-weight: 500;
   line-height: 1;
 }
+
+/* ---------- Dynamic Island Smooth Morph Mic Capsule ---------- */
+.mic-island {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  overflow: hidden;
+  transition:
+    background 0.28s cubic-bezier(0.34, 1.45, 0.64, 1),
+    box-shadow 0.28s cubic-bezier(0.34, 1.45, 0.64, 1),
+    border-color 0.24s ease,
+    padding 0.28s cubic-bezier(0.34, 1.45, 0.64, 1);
+}
+
+.mic-island-start {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 100%;
+  padding: 0 14px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: opacity 0.2s ease, max-width 0.3s cubic-bezier(0.34, 1.45, 0.64, 1), padding 0.3s ease;
+  max-width: 110px;
+}
+
+.mic-svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.mic-island-expanded {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 0;
+  opacity: 0;
+  padding: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transition: max-width 0.34s cubic-bezier(0.34, 1.45, 0.64, 1), opacity 0.22s ease, padding 0.3s ease;
+}
+
+.mic-island.is-recording {
+  background: linear-gradient(180deg, #1E1A22 0%, #110E14 100%);
+  border-color: rgba(255, 80, 110, 0.45);
+  box-shadow: 0 6px 20px rgba(255, 59, 48, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.mic-island.is-recording .mic-island-start {
+  max-width: 0;
+  opacity: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
+.mic-island.is-recording .mic-island-expanded {
+  max-width: 220px;
+  opacity: 1;
+  padding: 0 5px 0 11px;
+  pointer-events: auto;
+}
+
+.mic-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #FFFFFF;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rec-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #FF3B30;
+  box-shadow: 0 0 8px #FF3B30;
+  animation: recPulse 1s ease-in-out infinite;
+}
+
+@keyframes recPulse {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.35); opacity: 0.55; }
+}
+
+.mic-island-end {
+  height: 26px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #FF453A 0%, #D9261C 100%);
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: transform 0.12s ease, filter 0.14s ease;
+}
+
+.mic-island-end:active {
+  transform: scale(0.95);
+}
+
+/* ---------- Visual Novel Random Blind Date HUD ---------- */
+.dating-hud-wrap {
+  max-width: 740px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 6px 16px 2px;
+  flex-shrink: 0;
+}
+
+.dating-hud {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 13px;
+  border-radius: 20px;
+  background: linear-gradient(145deg, rgba(255, 240, 248, 0.88) 0%, rgba(255, 255, 255, 0.78) 100%);
+  backdrop-filter: blur(22px) saturate(190%);
+  -webkit-backdrop-filter: blur(22px) saturate(190%);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 8px 24px rgba(157, 42, 99, 0.12);
+}
+
+.dating-portrait {
+  width: 54px;
+  height: 54px;
+  border-radius: 16px;
+  object-fit: cover;
+  border: 2px solid #FFFFFF;
+  box-shadow: 0 4px 12px rgba(157, 42, 99, 0.2);
+  flex-shrink: 0;
+}
+
+.dating-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dating-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 0.86rem;
+  color: var(--ink);
+}
+
+.dating-turn-pill {
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--accent);
+  background: rgba(157, 42, 99, 0.11);
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.dating-bio {
+  font-size: 0.73rem;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dating-gauge-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.dating-heart-lbl {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #D9266B;
+  white-space: nowrap;
+}
+
+.dating-track {
+  flex: 1;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(157, 42, 99, 0.12);
+  overflow: hidden;
+}
+
+.dating-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #FF7EB3 0%, #D9266B 100%);
+  transition: width 0.45s cubic-bezier(0.34, 1.35, 0.64, 1);
+}
+
+.dating-ending {
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1.5px solid rgba(217, 38, 107, 0.35);
+  box-shadow: 0 8px 24px rgba(157, 42, 99, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dating-ending-title {
+  font-size: 0.94rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.dating-ending-desc {
+  font-size: 0.79rem;
+  color: var(--ink-2);
+}
+
+.dating-ending-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* ---------- 3-Tier Memory Profile Form ---------- */
+.mem-profile-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mem-input {
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.88);
+  font-family: inherit;
+  font-size: 0.84rem;
+  color: var(--ink);
+}

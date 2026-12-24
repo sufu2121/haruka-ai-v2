@@ -132,6 +132,75 @@
     }
   };
 
+  const DATING_SCENARIOS = [
+    {
+      bio: 'ENFP · 일러스트레이터 · 고양이 집사 · 시부야 루프탑 카페',
+      ctx: 'Warm, bubbly ENFP illustrator who loves cats and coffee, slightly excited on a first blind date at a Shibuya rooftop cafe.',
+      openings: {
+        ja: 'はじめまして！写真よりずっと素敵な方ですね…ちょっと緊張しちゃいました。普段、休日は何をして過ごすことが多いですか？',
+        en: "Hi! It's so nice to finally meet you—honestly, I'm a little nervous! What do you usually love doing on weekends?",
+        ko: '안녕하세요! 사진보다 훨씬 멋지시네요… 저 좀 떨려요. 평소 주말에는 주로 뭐 하시면서 보내세요?',
+        zh: '你好呀！本人比照片更好看呢…我有点紧张哈哈。平时周末你都喜欢做些什么呀？',
+        es: '¡Hola! Qué alegría conocerte por fin, estoy un poquito nerviosa… ¿Qué te gusta hacer normalmente los fines de semana?'
+      }
+    },
+    {
+      bio: 'INFJ · 건축 디자이너 · 재즈바 단골 · 성수동 브런치 카페',
+      ctx: 'Thoughtful, charming INFJ architectural designer who loves jazz and quiet cafes, warmly curious about the user on a first blind date.',
+      openings: {
+        ja: 'お待たせしました！このカフェ、雰囲気すごくいいですよね。コーヒーお好きですか？',
+        en: "So glad we made it! This cafe has such a cozy vibe, right? Are you more of a coffee or tea person?",
+        ko: '기다리셨죠! 여기 카페 분위기 진짜 좋다… 혹시 커피 좋아하시는 편이에요?',
+        zh: '久等啦！这家咖啡馆的氛围真不错呢。你平时喜欢喝咖啡吗？',
+        es: '¡Perdón por la espera! Este café tiene un ambiente precioso, ¿verdad? ¿Te gusta más el café o el té?'
+      }
+    },
+    {
+      bio: 'ENTP · 여행 유튜버 · 맛집 탐험가 · 한강 야경 라운지',
+      ctx: 'Witty, playful ENTP travel creator who loves spontaneous trips and street food, teasing gently on a fun blind date.',
+      openings: {
+        ja: 'わあ、やっと会えましたね！実は私、旅行が大好きなんですけど、一番思い出に残ってる場所ってありますか？',
+        en: "Whoa, we finally met! I'm obsessed with spontaneous travel—what's the best trip you've ever been on?",
+        ko: '우와, 드디어 만났네요! 저 여행 진짜 좋아하는데, 지금까지 가 본 곳 중에 제일 좋았던 데가 어디예요?',
+        zh: '哇，终于见面啦！我超级喜欢旅行，你去过印象最深的地方是哪里呀？',
+        es: '¡Por fin nos conocemos! Me encanta viajar sin planear mucho… ¿cuál ha sido el mejor viaje de tu vida?'
+      }
+    }
+  ];
+
+  const DATING_PERSONA = {
+    id: 'dating_ren',
+    roleKey: 'gf',
+    avatar: '💘',
+    avatarImg: '/assets/avatars/friend_ren.jpg',
+    voicevoxSpeaker: 2,
+    edgeVoice: 'ja-JP-NanamiNeural',
+    qwenVoice: 'Ono Anna',
+    edgeVoiceByLang: {
+      ja: 'ja-JP-NanamiNeural',
+      en: 'en-US-AvaNeural',
+      ko: 'ko-KR-SunHiNeural',
+      zh: 'zh-CN-XiaoxiaoNeural',
+      es: 'es-MX-DaliaNeural'
+    },
+    name: '렌 (소개팅)',
+    shortLabel: '렌',
+    role: '랜덤 소개팅 상대',
+    defaultOpening: {
+      jp: DATING_SCENARIOS[0].openings.ja,
+      ko: DATING_SCENARIOS[0].openings.ko,
+      suggestions: []
+    }
+  };
+
+  let datingSession = {
+    scenario: DATING_SCENARIOS[0],
+    affinity: 45,
+    turn: 1,
+    maxTurns: 10,
+    ended: false
+  };
+
   const OPIC_PERSONA = {
     id: 'opic_coach_eva',
     avatar: '🎯',
@@ -962,6 +1031,7 @@
 
   function getActiveConversationKey() {
     if (state.mode === 'opic') return 'opic_coach_eva';
+    if (state.mode === 'dating') return `dating_${state.lang}`;
     if (state.mode === 'crisis') return `crisis_${state.lang}`;
     if (state.mode === 'tmi') return `tmi_${state.lang}`;
     syncActivePersonaForLang(state.lang);
@@ -970,6 +1040,7 @@
 
   function getActivePersonaObj() {
     if (state.mode === 'opic') return OPIC_PERSONA;
+    if (state.mode === 'dating') return DATING_PERSONA;
     if (state.mode === 'crisis') return CRISIS_PERSONA;
     if (state.mode === 'tmi') return TMI_PERSONA;
     return getPersona(state.activePersonaId, state.lang);
@@ -1075,7 +1146,10 @@
       const audio = new Audio(url);
       currentAudio = audio;
       audio.preservesPitch = true;
-      audio.playbackRate = (engine === 'voicevox' || engine === 'edge') ? 1.0 : rate;
+      // Preserve natural 1.0x pitch/cadence for neural engines unless explicit slow shadowing (0.75x) was requested
+      audio.playbackRate = rateOverride !== null
+        ? rate
+        : ((engine === 'voicevox' || engine === 'edge' || engine === 'qwen' || engine === 'chirp3') ? 1.0 : rate);
       const cleanup = () => {
         if (currentAudioUrl === url) {
           URL.revokeObjectURL(url);
@@ -1212,8 +1286,14 @@
     writeLocalJson(LS_STATE_KEY, state);
   }
 
-  // ---------- V2 Long-Term Memory, Vocab Mission, Onboarding & 10-Grade Trendline ----------
-  let v2Memory = { onboarded: false, interests: ['애니·영화', '카페·맛집', '면접·비즈니스'], episodes: [] };
+  // ---------- V2 3-Tier Long-Term Memory, Affinity, Vocab Mission, Onboarding & 10-Grade Trendline ----------
+  let v2Memory = {
+    onboarded: false,
+    profile: { name: '', goal: '' },
+    interests: ['애니·영화', '카페·맛집', '면접·비즈니스'],
+    episodes: [],
+    affinityByPersona: {}
+  };
   let v2Scores = [];
   let vocabCursor = 0;
   let activeMissionWords = [];
@@ -1224,8 +1304,10 @@
     if (m && typeof m === 'object') {
       v2Memory = {
         onboarded: Boolean(m.onboarded),
+        profile: (m.profile && typeof m.profile === 'object') ? { name: String(m.profile.name || ''), goal: String(m.profile.goal || '') } : { name: '', goal: '' },
         interests: Array.isArray(m.interests) ? m.interests : ['애니·영화', '카페·맛집', '면접·비즈니스'],
-        episodes: Array.isArray(m.episodes) ? m.episodes : []
+        episodes: Array.isArray(m.episodes) ? m.episodes : [],
+        affinityByPersona: (m.affinityByPersona && typeof m.affinityByPersona === 'object') ? { ...m.affinityByPersona } : {}
       };
     }
     const sc = readLocalJson(LS_V2_SCORES_KEY);
@@ -1244,14 +1326,35 @@
     if (el) el.textContent = String(v2Memory.episodes.length + v2Memory.interests.length);
   }
 
-  function buildMemoryContextString(userText = '') {
+  function getPersonaAffinityLevel(personaId) {
+    const turns = Number(v2Memory.affinityByPersona?.[personaId]) || 0;
+    const lv = Math.min(10, 1 + Math.floor(turns / 5));
+    return { lv, turns };
+  }
+
+  function incrementPersonaAffinity(personaId) {
+    if (!personaId) return;
+    if (!v2Memory.affinityByPersona) v2Memory.affinityByPersona = {};
+    v2Memory.affinityByPersona[personaId] = (Number(v2Memory.affinityByPersona[personaId]) || 0) + 1;
+    saveV2Memory();
+  }
+
+  function buildMemoryContextString(userText = '', personaId = state.activePersonaId) {
     const parts = [];
-    if (v2Memory.interests.length) parts.push(`관심사: ${v2Memory.interests.join(', ')}`);
-    const latest = v2Memory.episodes.slice(0, 3);
-    const matched = v2Memory.episodes.slice(3).filter((ep) => {
-      const words = String(userText || '').split(/\s+/).filter((w) => w.length >= 2);
-      return words.some((w) => ep.text.includes(w));
-    }).slice(0, 2);
+    // Tier 1: Core user profile
+    if (v2Memory.profile?.name) parts.push(`User Name: ${v2Memory.profile.name}`);
+    if (v2Memory.profile?.goal) parts.push(`User Goal/Job: ${v2Memory.profile.goal}`);
+    if (v2Memory.interests.length) parts.push(`Interests: ${v2Memory.interests.join(', ')}`);
+    // Tier 3: Relationship affinity with this persona
+    const aff = getPersonaAffinityLevel(personaId);
+    if (aff.turns > 0) parts.push(`Relationship with you: Lv.${aff.lv} (${aff.turns} turns chatted together)`);
+    // Tier 2: 2 most recent + up to 3 keyword-recalled past episodes
+    const latest = v2Memory.episodes.slice(0, 2);
+    const words = String(userText || '').toLowerCase().split(/[\s,.!?。、！？]+/).filter((w) => w.length >= 2);
+    const matched = v2Memory.episodes.slice(2).filter((ep) => {
+      const low = String(ep.text || '').toLowerCase();
+      return words.some((w) => low.includes(w));
+    }).slice(0, 3);
     for (const ep of [...latest, ...matched]) {
       parts.push(`[${ep.date}] ${ep.text}`);
     }
@@ -1391,9 +1494,23 @@
 
   function openMemoryModal() {
     closeDrawer();
+    const nEl = $('#inputMemName');
+    const gEl = $('#inputMemGoal');
+    if (nEl) nEl.value = v2Memory.profile?.name || '';
+    if (gEl) gEl.value = v2Memory.profile?.goal || '';
     $('#memoryInterests').innerHTML = v2Memory.interests.length
       ? v2Memory.interests.map((t) => `<span class="v2-pill rose">${escapeHtml(t)}</span>`).join('')
       : '<span class="vv-note">선택된 취향이 없어요. 온보딩에서 골라보세요!</span>';
+    const affEntries = Object.entries(v2Memory.affinityByPersona || {}).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const affEl = $('#memoryAffinity');
+    if (affEl) {
+      affEl.innerHTML = affEntries.length
+        ? affEntries.map(([pid, cnt]) => {
+            const lv = Math.min(10, 1 + Math.floor(cnt / 5));
+            return `<span class="v2-pill">${escapeHtml(pid.replace(/^(en|zh|es|ko|ja)_/, ''))} · Lv.${lv} (${cnt}턴)</span>`;
+          }).join('')
+        : '<span class="vv-note">대화할수록 페르소나별 친밀도(Lv.1→10)가 쌓여요!</span>';
+    }
     $('#memoryEpisodes').innerHTML = v2Memory.episodes.length
       ? v2Memory.episodes.map((ep) => `
           <div class="mem-item">
@@ -1403,6 +1520,70 @@
         `).join('')
       : '<div class="vv-note">대화하다 보면 AI 친구가 중요한 일상·목표를 자동으로 여기에 기억해요!</div>';
     $('#memoryModal').classList.remove('hidden');
+  }
+
+  function renderDatingHud() {
+    const wrap = $('#datingHud');
+    if (!wrap) return;
+    const isDating = state.mode === 'dating';
+    wrap.classList.toggle('hidden', !isDating);
+    if (!isDating) return;
+    const sc = datingSession.scenario || DATING_SCENARIOS[0];
+    $('#datingTitle').textContent = `💘 렌 · 랜덤 소개팅`;
+    $('#datingBio').textContent = sc.bio;
+    $('#datingTurnBadge').textContent = `${Math.min(datingSession.turn, datingSession.maxTurns)} / ${datingSession.maxTurns}턴`;
+    $('#datingAffinityPct').textContent = `💗 호감도 ${datingSession.affinity}%`;
+    $('#datingAffinityBar').style.width = `${Math.max(5, Math.min(100, datingSession.affinity))}%`;
+    const endCard = $('#datingEndingCard');
+    if (endCard) {
+      endCard.classList.toggle('hidden', !datingSession.ended);
+      if (datingSession.ended) {
+        const win = datingSession.affinity >= 75;
+        $('#datingEndingTitle').textContent = win ? '💌 애프터 신청 성공! (연락처 교환)' : '😅 좋은 친구로 남기로 했어요';
+        $('#datingEndingDesc').textContent = win
+          ? `최종 호감도 ${datingSession.affinity}%! 상대방이 다음 주말에도 꼭 다시 보자고 했어요.`
+          : `최종 호감도 ${datingSession.affinity}% — 조금 더 자연스럽게 질문을 이어가면 애프터에 성공할 수 있어요!`;
+      }
+    }
+  }
+
+  function updateDatingProgressFromScore(score10) {
+    if (state.mode !== 'dating' || datingSession.ended) return;
+    const s = Number(score10) || 7.5;
+    const delta = s >= 8.8 ? 11 : (s >= 7.8 ? 7 : (s >= 6.8 ? 4 : -2));
+    datingSession.affinity = Math.max(10, Math.min(100, datingSession.affinity + delta));
+    datingSession.turn += 1;
+    if (datingSession.turn > datingSession.maxTurns || datingSession.affinity >= 100) {
+      datingSession.ended = true;
+    }
+    renderDatingHud();
+    showToast(delta >= 0 ? `💗 호감도 +${delta}%! (${datingSession.affinity}%)` : `💔 호감도 ${delta}% (${datingSession.affinity}%)`, 2000);
+  }
+
+  async function startRandomDating() {
+    state.mode = 'dating';
+    const picked = DATING_SCENARIOS[Math.floor(Math.random() * DATING_SCENARIOS.length)];
+    datingSession = { scenario: picked, affinity: 45, turn: 1, maxTurns: 10, ended: false };
+    const lang = state.lang || 'ja';
+    const openingJp = picked.openings[lang] || picked.openings.ja;
+    const convKey = `dating_${lang}`;
+    state.conversations[convKey] = [{
+      role: 'ai',
+      jp: openingJp,
+      ipa: '',
+      reading: '',
+      ko: lang === 'ko' ? picked.openings.en : picked.openings.ko,
+      metaTag: `💘 랜덤 소개팅 · ${picked.bio.split(' · ')[0]}`,
+      suggestions: []
+    }];
+    await saveState();
+    renderHeader();
+    renderPersonaBar();
+    renderDatingHud();
+    renderMessages();
+    if (state.autoSpeak) speak(openingJp, DATING_PERSONA, lang);
+    else prefetchTts(openingJp, DATING_PERSONA, lang);
+    showToast('💘 새로운 소개팅 상대가 입장했어요!');
   }
 
   function openPlanModal() {
@@ -1492,6 +1673,7 @@
     setModeTxt('#modeDrawer [data-mode-action="free"]', 'freeMode');
     setModeTxt('#modeDrawer [data-mode-action="opic_coach"]', 'opicMode');
     setTxt('#modeDrawer .mode-sub-btn[data-mode-action="opic_random"]', t('opicRandomBtn'));
+    setModeTxt('#modeDrawer [data-mode-action="dating"]', 'datingMode');
     setModeTxt('#modeDrawer [data-mode-action="crisis"]', 'crisisMode');
     setModeTxt('#modeDrawer .mode-item[data-mode-action="tmi"]', 'tmiMode');
     setTxt('#modeDrawer .mode-sub-btn[data-mode-action="tmi"]', t('tmiStartBtn'));
@@ -1585,7 +1767,14 @@
       if (langChanged) {
         let nextItem;
         let modePersona;
-        if (state.mode === 'crisis') {
+        if (state.mode === 'dating') {
+      $('#personaBar').innerHTML = `
+        <button class="persona-pill active" data-mode-action="dating" type="button">💘 새 소개팅 매칭</button>
+        <button class="persona-pill" data-mode-action="free" type="button">💬 자유 대화로 돌아가기</button>
+      `;
+      return;
+    }
+    if (state.mode === 'crisis') {
           nextItem = await pickFreshCrisis(nextAi);
           modePersona = CRISIS_PERSONA;
           state.conversations[`crisis_${nextAi}`] = [nextItem];
@@ -1645,6 +1834,7 @@
         : defaultPh;
     }
     renderDrawerState();
+    renderDatingHud();
   }
 
   function renderDrawerState() {
@@ -1669,6 +1859,13 @@
     if (state.mode === 'opic') {
       $('#personaBar').innerHTML = `
         <button class="persona-pill active" data-mode-action="opic_random" type="button">🎲 다음 OPIc 기출 문제</button>
+        <button class="persona-pill" data-mode-action="free" type="button">💬 자유 대화로 돌아가기</button>
+      `;
+      return;
+    }
+    if (state.mode === 'dating') {
+      $('#personaBar').innerHTML = `
+        <button class="persona-pill active" data-mode-action="dating" type="button">💘 새 소개팅 매칭</button>
         <button class="persona-pill" data-mode-action="free" type="button">💬 자유 대화로 돌아가기</button>
       `;
       return;
@@ -1900,7 +2097,7 @@
   async function executeChatTurn({ displayUserText, userMessage, audioBase64 = '', audioMimeType = '', restoreInputOnFail = false, inputMethod = 'text' }) {
     if (sendingPersonaId) return;
 
-    const targetMode = ['opic', 'crisis', 'tmi'].includes(state.mode) ? state.mode : 'free';
+    const targetMode = ['opic', 'crisis', 'tmi', 'dating'].includes(state.mode) ? state.mode : 'free';
     const targetLang = targetMode === 'opic' ? 'en' : state.lang;
     const targetConvKey = getActiveConversationKey();
     const targetPersona = getActivePersonaObj();
@@ -1958,8 +2155,9 @@
         apiKey: config.apiKey || '',
         model: config.model || VALID_MODELS[0],
         persona: targetPersona,
-        memoryContext: buildMemoryContextString(userMessage),
+        memoryContext: buildMemoryContextString(userMessage, targetPersona?.id),
         missionWords: activeMissionWords,
+        datingContext: targetMode === 'dating' ? `${datingSession.scenario?.ctx || ''} (Current affinity: ${datingSession.affinity}%, Turn ${datingSession.turn}/${datingSession.maxTurns})` : '',
         crisisContext: firstCrisisMsg ? { category: firstCrisisMsg.crisisCategory, missionKo: firstCrisisMsg.crisisMission } : null,
         tmiContext: firstTmiMsg ? { countryKo: firstTmiMsg.tmiCountry, titleKo: firstTmiMsg.tmiTitle } : null,
         telemetry: {
@@ -2030,6 +2228,7 @@
         }
 
         recordTurnForStreak();
+        incrementPersonaAffinity(targetPersona?.id);
         recordApiUsage(fastData.tokenUsage);
         checkMissionWordHit(userMsg.text);
         if (fastData.newMemory) recordNewMemory(fastData.newMemory);
@@ -2064,7 +2263,10 @@
               if (!coachData) return;
               if (coachData.check) {
                 userMsg.check = coachData.check;
-                if (coachData.check.score10) recordFluencyScore(coachData.check.score10);
+                if (coachData.check.score10) {
+                  recordFluencyScore(coachData.check.score10);
+                  updateDatingProgressFromScore(coachData.check.score10);
+                }
               }
               if (Array.isArray(coachData.suggestions) && coachData.suggestions.length) {
                 aiMsgObj.suggestions = coachData.suggestions;
@@ -2186,24 +2388,28 @@
   }
 
   function updateMicButtons() {
-    const toggleBtn = $('#btnMicToggle');
-    if (!toggleBtn) return;
+    const island = $('#micIsland');
+    const startBtn = $('#btnMicToggle');
+    const startTxt = $('#micStartText');
+    const liveLbl = $('#micLiveLabel');
+    const endTxt = $('#micEndText');
+    if (!island || !startBtn) return;
 
     if (isTranscribing) {
-      toggleBtn.disabled = true;
-      toggleBtn.classList.remove('recording');
-      toggleBtn.textContent = '⏳ ...';
+      island.classList.remove('is-recording');
+      startBtn.disabled = true;
+      if (startTxt) startTxt.textContent = '...';
       return;
     }
 
-    toggleBtn.disabled = false;
-    toggleBtn.classList.toggle('recording', userWantsRecording);
+    startBtn.disabled = false;
+    island.classList.toggle('is-recording', userWantsRecording);
     document.body.classList.toggle('user-recording', userWantsRecording);
-    if (userWantsRecording) {
+    if (startTxt) startTxt.textContent = t('micStart');
+    if (endTxt) endTxt.textContent = t('micEnd');
+    if (userWantsRecording && liveLbl) {
       const elapsed = recordStartedAt ? Math.floor((Date.now() - recordStartedAt) / 1000) : 0;
-      toggleBtn.textContent = micMode === 'gemini' ? `🔴 ${formatRecTime(elapsed)}` : t('micRecording');
-    } else {
-      toggleBtn.textContent = t('micStart');
+      liveLbl.textContent = micMode === 'gemini' ? `${t('micRecording')} ${formatRecTime(elapsed)}` : t('micRecording');
     }
   }
 
@@ -2469,6 +2675,42 @@
     }
   }
 
+  let previewRec = null;
+
+  function stopLivePreviewRec() {
+    if (previewRec) {
+      try { previewRec.abort(); } catch (_) {}
+      previewRec = null;
+    }
+  }
+
+  function startLivePreviewRec(strictSpeakLang, existingPrefix) {
+    stopLivePreviewRec();
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return;
+    try {
+      const pRec = new SR();
+      previewRec = pRec;
+      const sttLangMap = { ja: 'ja-JP', en: 'en-US', zh: 'zh-CN', es: 'es-ES', ko: 'ko-KR' };
+      pRec.lang = sttLangMap[strictSpeakLang] || 'ja-JP';
+      pRec.continuous = true;
+      pRec.interimResults = true;
+      pRec.onresult = (e) => {
+        if (!userWantsRecording) return;
+        let txt = '';
+        for (let i = 0; i < e.results.length; i++) {
+          txt += (e.results[i][0]?.transcript || '') + ' ';
+        }
+        const cleaned = filterTranscriptByLang(txt, strictSpeakLang);
+        if (cleaned) {
+          $('#chatInput').value = [existingPrefix, cleaned].filter(Boolean).join(' ').trim();
+        }
+      };
+      pRec.onerror = () => {};
+      pRec.start();
+    } catch (_) {}
+  }
+
   async function startGroqWhisperMic() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -2487,9 +2729,11 @@
       mediaRecorder = rec;
       const actualMime = rec.mimeType || mimeType || 'audio/webm';
       const prefixSnapshot = $('#chatInput').value.trim();
+      const strictSpeakLang = state.mode === 'opic' ? 'en' : (state.userSpeakLang || state.lang || 'ja');
 
       rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) audioChunks.push(e.data); };
       rec.onstop = () => {
+        stopLivePreviewRec();
         const chunksCopy = audioChunks.slice();
         audioChunks = [];
         cleanupMediaStream();
@@ -2502,6 +2746,8 @@
       recordStartedAt = Date.now();
       updateMicButtons();
       rec.start(250);
+      // Run parallel live SpeechRecognition preview so user sees recognized words in real time!
+      startLivePreviewRec(strictSpeakLang, prefixSnapshot);
       clearInterval(recordTimerInterval);
       recordTimerInterval = setInterval(() => {
         if (!userWantsRecording) return;
@@ -2509,6 +2755,7 @@
         if (Date.now() - recordStartedAt >= 60000) stopMic();
       }, 500);
     } catch (err) {
+      stopLivePreviewRec();
       cleanupMediaStream();
       userWantsRecording = false;
       micMode = 'none';
@@ -2581,6 +2828,7 @@
     }
 
     if (micMode === 'gemini') {
+      stopLivePreviewRec();
       userWantsRecording = false;
       micMode = 'none';
       if (silent) {
@@ -2739,6 +2987,8 @@
     $('#toggleMeaning').checked = Boolean(state.showMeaning);
     const pinRow = $('#adminPinRow');
     if (pinRow) pinRow.classList.add('hidden');
+    const adminPanel = $('#adminSecretPanel');
+    if (adminPanel) adminPanel.classList.add('hidden');
     const pinInp = $('#inputAdminPin');
     if (pinInp) pinInp.value = '';
     $('#toggleVoicevox').checked = config.voicevoxEnabled !== false;
@@ -2864,6 +3114,11 @@
       if (state.autoSpeak) speak(t.jp, TMI_PERSONA, state.lang);
       else prefetchTts(t.jp, TMI_PERSONA, state.lang);
       showToast(`🌍 ${t.tmiCountry || '세계'} 문화 TMI 대화를 시작했어요!`);
+      return;
+    }
+
+    if (action === 'dating') {
+      await startRandomDating();
       return;
     }
 
@@ -3038,20 +3293,27 @@
 
     const btnAdminStats = $('#btnAdminStats');
     const adminPinRow = $('#adminPinRow');
+    const adminSecretPanel = $('#adminSecretPanel');
+    const btnOpenStatsPage = $('#btnOpenStatsPage');
     const inputAdminPin = $('#inputAdminPin');
     const btnConfirmAdminPin = $('#btnConfirmAdminPin');
     if (btnAdminStats && adminPinRow && inputAdminPin && btnConfirmAdminPin) {
       btnAdminStats.addEventListener('click', () => {
+        if (adminSecretPanel && !adminSecretPanel.classList.contains('hidden')) {
+          adminSecretPanel.classList.add('hidden');
+          adminPinRow.classList.add('hidden');
+          return;
+        }
         adminPinRow.classList.toggle('hidden');
         if (!adminPinRow.classList.contains('hidden')) {
           inputAdminPin.value = '';
           inputAdminPin.focus();
         }
       });
-      const verifyAndOpenStats = async () => {
+      const verifyAndUnlockAdmin = async () => {
         const pin = inputAdminPin.value.trim();
         if (pin.length !== 4) {
-          showToast('비밀번호 4자리를 입력해 주세요.');
+          showToast('관리자 PIN 4자리를 입력해 주세요.');
           return;
         }
         try {
@@ -3064,19 +3326,25 @@
             return;
           }
           try { sessionStorage.setItem('haruka_admin_pin', pin); } catch (_) {}
-          window.open('/stats', '_blank', 'noopener');
           adminPinRow.classList.add('hidden');
+          if (adminSecretPanel) adminSecretPanel.classList.remove('hidden');
+          showToast('🔓 관리자 설정이 잠금 해제되었어요');
         } catch (_) {
-          showToast('통계 서버에 연결할 수 없어요.');
+          showToast('서버에 연결할 수 없어요.');
         }
       };
-      btnConfirmAdminPin.addEventListener('click', verifyAndOpenStats);
+      btnConfirmAdminPin.addEventListener('click', verifyAndUnlockAdmin);
       inputAdminPin.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
-          verifyAndOpenStats();
+          verifyAndUnlockAdmin();
         }
       });
+      if (btnOpenStatsPage) {
+        btnOpenStatsPage.addEventListener('click', () => {
+          window.open('/stats', '_blank', 'noopener');
+        });
+      }
     }
     $('#settingsModal').addEventListener('click', (e) => {
       if (e.target === $('#settingsModal')) closeSettings();
@@ -3152,10 +3420,33 @@
       if (isImeComposing) return;
       sendMessage(chatInput.value);
     });
+    if ($('#btnSaveMemProfile')) {
+      $('#btnSaveMemProfile').addEventListener('click', () => {
+        v2Memory.profile = {
+          name: String($('#inputMemName')?.value || '').trim().slice(0, 30),
+          goal: String($('#inputMemGoal')?.value || '').trim().slice(0, 80)
+        };
+        saveV2Memory();
+        showToast('🧠 내 고정 프로필을 저장했어요!');
+      });
+    }
+    if ($('#btnNewDating')) $('#btnNewDating').addEventListener('click', () => startRandomDating());
+    if ($('#btnShareDating')) {
+      $('#btnShareDating').addEventListener('click', async () => {
+        const txt = `💘 Haruka V2 랜덤 소개팅 결과\n• 상대: ${datingSession.scenario?.bio || '렌'}\n• 최종 호감도: ${datingSession.affinity}%\n• 결과: ${datingSession.affinity >= 75 ? '💌 애프터 신청 성공!' : '😅 좋은 친구로 남기'}`;
+        try { await navigator.clipboard.writeText(txt); } catch (_) {}
+        showToast('📋 소개팅 결과를 복사했어요!');
+      });
+    }
+
     $('#btnMicToggle').addEventListener('click', () => {
-      if (userWantsRecording) stopMic({ silent: false });
-      else startMic();
+      if (!userWantsRecording) startMic();
     });
+    if ($('#btnMicEnd')) {
+      $('#btnMicEnd').addEventListener('click', () => {
+        if (userWantsRecording) stopMic({ silent: false });
+      });
+    }
     $('#btnMicReset').addEventListener('click', () => {
       stopMic({ silent: true });
       micConfirmedText = '';
