@@ -2040,26 +2040,116 @@ body.user-recording .liquid-orb {
   }
 }
 
-/* ========== HARUKA V2 SAKURA LIQUID GLASS COMPONENTS ========== */
-.mission-strip-wrap {
+/* ========== HARUKA V2 FLOATING DYNAMIC ISLAND (3-MIN ROUTINE + VOCAB MISSION) ========== */
+.mission-strip-wrap.quest-island-wrap {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 64px);
+  right: 16px;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  padding: 0;
+  pointer-events: none;
+  animation: islandFloat 4.6s ease-in-out infinite;
+}
+
+.mission-strip-wrap.quest-island-wrap.expanded {
+  animation: none;
+}
+
+@keyframes islandFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3.5px); }
+}
+
+.quest-island-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  background: linear-gradient(135deg, rgba(255, 245, 251, 0.88) 0%, rgba(255, 255, 255, 0.84) 100%);
+  backdrop-filter: blur(22px) saturate(160%);
+  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  box-shadow: 0 8px 22px rgba(157, 42, 99, 0.13), 0 1px 4px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--ink);
+  cursor: pointer;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, background 0.2s ease;
+}
+
+.quest-island-pill:hover {
+  transform: scale(1.03);
+  box-shadow: 0 10px 26px rgba(157, 42, 99, 0.18), inset 0 1px 0 rgba(255, 255, 255, 1);
+}
+
+.quest-island-pill:active {
+  transform: scale(0.97);
+}
+
+.quest-island-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #F43F5E 0%, #9D2A63 100%);
+  box-shadow: 0 0 8px rgba(244, 63, 94, 0.55);
   flex-shrink: 0;
-  padding: 8px 20px 0;
+}
+
+.quest-island-chev {
+  font-size: 0.68rem;
+  color: var(--ink-3);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.quest-island-wrap.expanded .quest-island-chev {
+  transform: rotate(180deg);
+}
+
+.quest-island-body {
+  pointer-events: none;
+  margin-top: 8px;
+  width: min(336px, calc(100vw - 24px));
+  padding: 10px;
+  border-radius: 22px;
+  background: linear-gradient(155deg, rgba(255, 248, 252, 0.94) 0%, rgba(255, 255, 255, 0.90) 100%);
+  backdrop-filter: blur(26px) saturate(170%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  box-shadow: 0 18px 40px rgba(157, 42, 99, 0.16), 0 4px 12px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 1);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  opacity: 0;
+  transform: translateY(-10px) scale(0.92);
+  transform-origin: top right;
+  visibility: hidden;
+  transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.24s;
+}
+
+.quest-island-wrap.expanded .quest-island-body {
+  pointer-events: auto;
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  visibility: visible;
 }
 
 .mission-strip {
-  max-width: 720px;
-  margin: 0 auto;
+  width: 100%;
+  margin: 0;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 7px 12px;
-  border-radius: 16px;
-  background: linear-gradient(135deg, rgba(255, 240, 248, 0.84) 0%, rgba(255, 255, 255, 0.72) 100%);
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.94);
-  box-shadow: 0 4px 14px rgba(157, 42, 99, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.98);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(255, 240, 248, 0.62);
+  border: 1px solid rgba(157, 42, 99, 0.10);
 }
 
 .mission-title-btn {
@@ -3222,26 +3312,38 @@ body.user-recording .liquid-orb {
   50% { height: 15px; }
 }
 
-/* ---------- Daily 3-Min Routine Strip ---------- */
+/* ---------- Daily 3-Min Routine Strip (Inside Floating Dynamic Island) ---------- */
 .routine-strip {
-  max-width: 720px;
-  margin: 0 auto 6px;
+  width: 100%;
+  margin: 0;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 6px;
-  padding: 6px 12px;
-  border-radius: 16px;
-  background: rgba(255, 255, 255, 0.76);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(255, 255, 255, 0.94);
-  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
-  overflow-x: auto;
-  scrollbar-width: none;
+  padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.74);
+  border: 1px solid rgba(15, 23, 42, 0.06);
 }
 
-.routine-strip::-webkit-scrollbar { display: none; }
+.routine-steps-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  width: 100%;
+}
+
+@media (max-width: 600px) {
+  .mission-strip-wrap.quest-island-wrap {
+    top: calc(env(safe-area-inset-top, 0px) + 58px);
+    right: 10px;
+  }
+  .quest-island-pill {
+    padding: 5px 10px;
+    font-size: 0.68rem;
+  }
+}
 
 .routine-title {
   font-size: 0.72rem;

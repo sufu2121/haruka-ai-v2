@@ -3664,7 +3664,46 @@
         });
       });
     }
-    if ($('#btnOpenVocabFromBar')) $('#btnOpenVocabFromBar').addEventListener('click', openVocabModal);
+    if ($('#btnOpenVocabFromBar')) $('#btnOpenVocabFromBar').addEventListener('click', () => {
+      $('#missionStripWrap')?.classList.remove('expanded');
+      openVocabModal();
+    });
+    // Floating Top-Right Dynamic Island toggle (collapsed by default)
+    const questWrap = $('#missionStripWrap');
+    const questPill = $('#btnQuestIsland');
+    const questBody = $('#questIslandBody');
+    const setQuestOpen = (open) => {
+      if (!questWrap || !questPill || !questBody) return;
+      questWrap.classList.toggle('expanded', open);
+      questPill.setAttribute('aria-expanded', open ? 'true' : 'false');
+      questBody.setAttribute('aria-hidden', open ? 'false' : 'true');
+    };
+    const syncQuestSummary = () => {
+      const sumEl = $('#questIslandSummary');
+      if (!sumEl) return;
+      const rDone = $$('#dailyRoutineBar .routine-step.done').length;
+      const mTxt = ($('#missionProgress')?.textContent || '0/3').trim();
+      sumEl.textContent = `🔥 ${rDone}/3 · 🎯 ${mTxt}`;
+    };
+    if (questPill) {
+      questPill.addEventListener('click', (e) => {
+        e.stopPropagation();
+        syncQuestSummary();
+        setQuestOpen(!questWrap.classList.contains('expanded'));
+      });
+    }
+    document.addEventListener('click', (e) => {
+      if (questWrap && questWrap.classList.contains('expanded') && !questWrap.contains(e.target)) {
+        setQuestOpen(false);
+      }
+    });
+    if ($('#dailyRoutineBar')) {
+      $('#dailyRoutineBar').addEventListener('click', () => setTimeout(() => { syncQuestSummary(); setQuestOpen(false); }, 80));
+    }
+    const questObs = new MutationObserver(syncQuestSummary);
+    if ($('#dailyRoutineBar')) questObs.observe($('#dailyRoutineBar'), { subtree: true, attributes: true, childList: true, characterData: true });
+    if ($('#missionProgress')) questObs.observe($('#missionProgress'), { childList: true, characterData: true, subtree: true });
+    setTimeout(syncQuestSummary, 250);
     if ($('#btnCloseVocab')) $('#btnCloseVocab').addEventListener('click', () => $('#vocabModal').classList.add('hidden'));
     if ($('#btnOpenReport')) $('#btnOpenReport').addEventListener('click', openReportModal);
     if ($('#btnCloseReport')) $('#btnCloseReport').addEventListener('click', () => $('#reportModal').classList.add('hidden'));

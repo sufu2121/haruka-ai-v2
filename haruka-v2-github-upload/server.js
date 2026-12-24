@@ -27,7 +27,7 @@ const ttsDiag = { lastChirp3Err: '', lastQwenErr: '' };
 
 function getEnvGeminiKey() {
   const raw = process.env.GEMINI_API_KEY || process.env.GOOGLE_GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || '';
-  return sanitizeApiKey(String(raw).trim().replace(/^["']|["']$/g, ''));
+  return String(raw).trim().replace(/^["']|["']$/g, '').replace(/[\r\n\t\s]+/g, '');
 }
 
 // Empirically verified low-latency live models on Google Gemini API

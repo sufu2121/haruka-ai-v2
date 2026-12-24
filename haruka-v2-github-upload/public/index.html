@@ -50,17 +50,26 @@
       </div>
     </header>
 
-    <!-- V2 Today's 3-Min Routine & Vocabulary Mission Strip (Shown in Free Chat) -->
-    <div class="mission-strip-wrap" id="missionStripWrap">
-      <div class="routine-strip" id="dailyRoutineBar" aria-label="오늘의 3분 루틴">
-        <span class="routine-title">🔥 3분 루틴</span>
-        <button class="routine-step" id="rtStepVocab" data-routine-step="vocab" type="button">① 단어</button>
-        <button class="routine-step" id="rtStepQuiz" data-routine-step="quiz" type="button">② 퀴즈</button>
-        <button class="routine-step" id="rtStepChat" data-routine-step="chat" type="button">③ 수다 0/5</button>
-      </div>
-      <div class="mission-strip" id="vocabMissionBar">
-        <button class="mission-title-btn" id="btnOpenVocabFromBar" type="button">🎯 단어 미션 <strong id="missionProgress">0/3</strong></button>
-        <div class="mission-words" id="missionWordsList"></div>
+    <!-- V2 Floating Dynamic Island: 3-Min Routine & Vocabulary Mission (Collapsed by default, top-right) -->
+    <div class="mission-strip-wrap quest-island-wrap" id="missionStripWrap">
+      <button class="quest-island-pill" id="btnQuestIsland" type="button" aria-expanded="false" aria-controls="questIslandBody" title="오늘의 3분 루틴 & 단어 미션">
+        <span class="quest-island-dot"></span>
+        <span class="quest-island-summary" id="questIslandSummary">🔥 0/3 · 🎯 0/3</span>
+        <span class="quest-island-chev" aria-hidden="true">▾</span>
+      </button>
+      <div class="quest-island-body" id="questIslandBody" aria-hidden="true">
+        <div class="routine-strip" id="dailyRoutineBar" aria-label="오늘의 3분 루틴">
+          <span class="routine-title">🔥 3분 루틴</span>
+          <div class="routine-steps-row">
+            <button class="routine-step" id="rtStepVocab" data-routine-step="vocab" type="button">① 단어</button>
+            <button class="routine-step" id="rtStepQuiz" data-routine-step="quiz" type="button">② 퀴즈</button>
+            <button class="routine-step" id="rtStepChat" data-routine-step="chat" type="button">③ 수다 0/5</button>
+          </div>
+        </div>
+        <div class="mission-strip" id="vocabMissionBar">
+          <button class="mission-title-btn" id="btnOpenVocabFromBar" type="button">🎯 단어 미션 <strong id="missionProgress">0/3</strong></button>
+          <div class="mission-words" id="missionWordsList"></div>
+        </div>
       </div>
     </div>
 
