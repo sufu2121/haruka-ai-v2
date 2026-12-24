@@ -821,10 +821,10 @@ body.user-recording .liquid-orb {
 }
 
 .persona-pill.active {
-  background: linear-gradient(135deg, rgba(246, 174, 212, 0.78) 0%, rgba(226, 158, 210, 0.82) 100%);
-  border-color: rgba(255, 255, 255, 0.92);
-  box-shadow: 0 5px 16px rgba(219, 112, 168, 0.18), inset 0 1.5px 0 rgba(255, 255, 255, 0.86);
-  color: #5B193D;
+  background: linear-gradient(135deg, rgba(236, 134, 186, 0.86) 0%, rgba(206, 110, 174, 0.9) 100%);
+  border-color: rgba(255, 255, 255, 0.84);
+  box-shadow: 0 5px 16px rgba(206, 110, 174, 0.24), inset 0 1.5px 0 rgba(255, 255, 255, 0.78);
+  color: #FFFFFF;
 }
 
 .persona-pill.starter-pill {
@@ -923,9 +923,9 @@ body.user-recording .liquid-orb {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.86);
-  background: linear-gradient(135deg, rgba(248, 178, 214, 0.88) 0%, rgba(226, 142, 192, 0.92) 100%);
-  box-shadow: 0 5px 14px rgba(219, 112, 168, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  background: linear-gradient(135deg, rgba(240, 138, 190, 0.92) 0%, rgba(208, 102, 166, 0.96) 100%);
+  box-shadow: 0 5px 15px rgba(208, 102, 166, 0.28), inset 0 1.5px 0 rgba(255, 255, 255, 0.72);
   color: #FFFFFF;
   font-size: 1rem;
   font-weight: 700;
@@ -3396,9 +3396,9 @@ html[data-theme="midnight"] .drawer-routine-card {
 }
 
 .cert-scroll-row .grade-chip.active {
-  background: linear-gradient(135deg, rgba(246, 174, 212, 0.8) 0%, rgba(226, 158, 210, 0.84) 100%);
-  border-color: rgba(255, 255, 255, 0.92);
-  color: #5B193D;
+  background: linear-gradient(135deg, rgba(236, 134, 186, 0.88) 0%, rgba(206, 110, 174, 0.92) 100%);
+  border-color: rgba(255, 255, 255, 0.84);
+  color: #FFFFFF;
 }
 
 .mode-inline-cta {

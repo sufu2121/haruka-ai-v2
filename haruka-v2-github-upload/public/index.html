@@ -439,10 +439,12 @@
 
         <div class="field">
           <label>화면 비율 (UI 크기) <strong id="uiScaleVal">85%</strong></label>
-          <div class="silence-chips" id="uiScaleChips" role="group" aria-label="화면 비율 조정">
+          <div class="silence-chips" id="uiScaleChips" role="group" aria-label="화면 비율 조정" style="flex-wrap:wrap;">
+            <button class="silence-chip" data-ui-scale="0.60" type="button">60%</button>
+            <button class="silence-chip" data-ui-scale="0.72" type="button">72%</button>
             <button class="silence-chip active" data-ui-scale="0.85" type="button">85% 추천</button>
-            <button class="silence-chip" data-ui-scale="0.92" type="button">92% 보통</button>
-            <button class="silence-chip" data-ui-scale="1.00" type="button">100% 크게</button>
+            <button class="silence-chip" data-ui-scale="0.92" type="button">92%</button>
+            <button class="silence-chip" data-ui-scale="1.00" type="button">100%</button>
           </div>
         </div>
 

@@ -2851,7 +2851,7 @@
               ${showExample ? `
                 <div class="check-example check-example-rel">
                   <div class="check-example-top">
-                    <div class="check-jp">${escapeHtml(chk.naturalJp)}</div>
+                    <div class="check-jp">${renderTappableText(chk.naturalJp, effectiveLang, chk.naturalJp)}</div>
                     ${chk.naturalJp ? `<button class="btn-bookmark ${bmSaved ? 'saved' : ''}" data-bm-text="${escapeHtml(chk.naturalJp)}" data-bm-ipa="${escapeHtml(chk.naturalIpa || '')}" data-bm-reading="${escapeHtml(chk.naturalReading || '')}" data-bm-ko="${escapeHtml(chk.naturalKo || '')}" data-bm-lang="${effectiveLang}" data-bm-persona="${escapeHtml(p.name)}" type="button" title="내 표현장에 저장">${bmSaved ? '★' : '☆'}</button>` : ''}
                   </div>
                   ${chk.naturalIpa ? `<div class="check-ipa">${escapeHtml(chk.naturalIpa)}</div>` : ''}
@@ -2880,10 +2880,11 @@
         const voiceToolsHtml = (wpmHtml || myVoiceBtn)
           ? `<div class="user-bubble-tools">${wpmHtml}${myVoiceBtn}</div>`
           : '';
+        const userTapLang = state.mode === 'opic' ? getCertExamLang() : (state.userSpeakLang || state.lang || 'ja');
         return `
           <div class="msg user msg-row">
             <div class="user-bubble">
-              ${photoHtml}<div>${escapeHtml(m.text)}</div>
+              ${photoHtml}<div>${renderTappableText(m.text, userTapLang, m.text)}</div>
               ${voiceToolsHtml}
             </div>
             ${checkHtml}
@@ -4618,10 +4619,10 @@
       });
     });
 
-    // UI Scale Widget (default 85% compact scale)
+    // UI Scale Widget (60% ~ 100%, default 85% compact scale)
     const applyUiScale = (rawScale) => {
       const s = Number(rawScale);
-      const valid = [0.85, 0.92, 1].includes(s) ? s : 0.85;
+      const valid = [0.6, 0.72, 0.85, 0.92, 1].includes(s) ? s : 0.85;
       document.documentElement.style.setProperty('--ui-scale', String(valid));
       try { localStorage.setItem('haruka_v2_ui_scale_v2', String(valid)); } catch (_) {}
       const valEl = $('#uiScaleVal');
