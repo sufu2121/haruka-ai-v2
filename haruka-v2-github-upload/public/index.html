@@ -45,9 +45,7 @@
             <span id="langPairText">🇯🇵→🇯🇵</span>
           </button>
           <button id="btnReset" class="icon-btn" type="button" title="새 대화">↺</button>
-          <button id="btnSettings" class="icon-btn header-pill-btn settings-pill-btn" type="button" title="설정">
-            <span class="pill-ic">⚙️</span><span id="settingsBtnLabel" class="pill-lbl">설정</span><span id="apiDot" class="api-dot"></span>
-          </button>
+          <button id="btnSettings" class="icon-btn" type="button" title="설정" aria-label="설정">⚙️</button>
         </div>
       </div>
     </header>
@@ -185,7 +183,10 @@
           <div class="drawer-brand">SIWOL · MODE</div>
           <div class="drawer-title">대화 모드</div>
         </div>
-        <button id="btnCloseDrawer" class="close-btn" type="button" aria-label="닫기">✕</button>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button id="btnDrawerReport" class="drawer-report-btn btn-report-ai" type="button" title="부적절한 표현 신고">🚩 신고</button>
+          <button id="btnCloseDrawer" class="close-btn" type="button" aria-label="닫기">✕</button>
+        </div>
       </div>
 
       <div class="drawer-body">
@@ -877,8 +878,8 @@
     </div>
   </div>
 
-  <!-- Instant Word Tap Mini Dictionary Modal -->
-  <div id="wordPopModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="단어 즉석 사전">
+  <!-- Floating Inline Word Tap Mini Dictionary Popover (No full-screen dim, closes on outside tap) -->
+  <div id="wordPopModal" class="word-pop-floating hidden" role="dialog" aria-label="단어 즉석 사전">
     <div class="modal-card v2-sheet word-pop-card">
       <div class="modal-head">
         <h2 id="wordPopTitle">📖 단어 사전</h2>
@@ -944,7 +945,12 @@
       <div class="modal-body v2-body">
         <div class="diary-write-box">
           <div class="diary-date" id="diaryDate">TODAY · HARUKA V2</div>
-          <textarea id="diaryWriteInput" class="quote-textarea" rows="3" maxlength="800" placeholder="오늘 있었던 일을 한국어나 외국어로 편하게 적어 보세요! 원어민 표현으로 자연스럽게 다듬고 저장해 드려요."></textarea>
+          <div id="diarySentenceList" class="diary-sentence-list"></div>
+          <div class="diary-input-row">
+            <input id="diaryWriteInput" class="diary-line-input" type="text" maxlength="240" placeholder="한 문장씩 말하거나 적고 Enter..." autocomplete="off" />
+            <button id="btnDiaryMic" class="diary-mic-btn" type="button" title="말로 일기 쓰기">🎙</button>
+            <button id="btnDiaryAddLine" class="diary-add-btn" type="button" title="문장 추가">+</button>
+          </div>
           <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:6px;">
             <button id="btnGenerateDiary" class="primary-btn" style="flex:1;" type="button">✍️ 원어민 첨삭 · 저장</button>
             <button id="btnDiaryFromChat" class="quiet-btn" type="button">💬 대화로 자동쓰기</button>

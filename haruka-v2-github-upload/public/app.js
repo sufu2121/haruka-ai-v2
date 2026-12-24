@@ -2666,7 +2666,7 @@
     $('#headerAvatar').innerHTML = renderAvatarInner(p);
     $('#headerName').textContent = getShortPersonaName(p);
     $('#headerSub').textContent = getShortPersonaRole(p);
-    $('#apiDot').classList.toggle('on', Boolean(config.hasApiKey));
+    $('#apiDot')?.classList.toggle('on', Boolean(config.hasApiKey));
     const effectiveAiLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
     const effectiveMyLang = state.mode === 'opic' ? getCertExamLang() : (state.userSpeakLang || state.lang);
     const lpText = $('#langPairText');
@@ -2675,6 +2675,7 @@
     }
     const inp = $('#chatInput');
     if (inp) {
+      inp.lang = effectiveMyLang;
       inp.placeholder = state.handsFree
         ? `핸즈프리 ON · ${state.handsFreeSilenceSec || 3}초`
         : '편하게 말해 보세요...';
@@ -2857,9 +2858,11 @@
           : '';
         return `
           <div class="msg user msg-row">
-            <div class="user-bubble">${photoHtml}${escapeHtml(m.text)}</div>
-            <div class="user-bubble-tools">${wpmHtml}${myVoiceBtn}${upgradeBtn}</div>
-            ${userKoHtml}
+            <div class="user-bubble">
+              ${photoHtml}<div>${escapeHtml(m.text)}</div>
+              ${userKoHtml}
+              <div class="user-bubble-tools">${wpmHtml}${myVoiceBtn}${upgradeBtn}</div>
+            </div>
             ${checkHtml}
           </div>
         `;
@@ -2944,7 +2947,6 @@
                 <button class="quiet-btn btn-speak" data-text="${escapeHtml(m.jp)}" type="button">${escapeHtml(t('listen'))}</button>
                 <button class="quiet-btn btn-speak-slow" data-text="${escapeHtml(m.jp)}" type="button">${escapeHtml(t('listenSlow'))}</button>
                 <button class="btn-bookmark ${aiSaved ? 'saved' : ''}" data-bm-text="${escapeHtml(m.jp)}" data-bm-ipa="${escapeHtml(m.ipa || '')}" data-bm-reading="${escapeHtml(m.reading || '')}" data-bm-ko="${escapeHtml(m.ko || '')}" data-bm-lang="${effectiveLang}" data-bm-persona="${escapeHtml(p.name)}" type="button" title="내 표현장에 저장">${aiSaved ? '★' : '☆'}</button>
-                <button class="quiet-btn btn-report-ai" type="button" title="부적절한 표현 신고">🚩</button>
               </div>
             </div>
           </div>
@@ -4446,11 +4448,14 @@
       });
     }
     if ($('#btnCloseWordPop')) $('#btnCloseWordPop').addEventListener('click', () => $('#wordPopModal').classList.add('hidden'));
-    if ($('#wordPopModal')) {
-      $('#wordPopModal').addEventListener('click', (e) => {
-        if (e.target === $('#wordPopModal')) $('#wordPopModal').classList.add('hidden');
-      });
-    }
+    document.addEventListener('click', (e) => {
+      const pop = $('#wordPopModal');
+      if (!pop || pop.classList.contains('hidden')) return;
+      const card = pop.querySelector('.word-pop-card');
+      if (card && !card.contains(e.target) && !e.target.closest('.tap-word')) {
+        pop.classList.add('hidden');
+      }
+    });
     if ($('#btnWordPopSpeak')) {
       $('#btnWordPopSpeak').addEventListener('click', () => {
         if (activeWordLookup?.word) speak(activeWordLookup.word, null, activeWordLookup.lang);
@@ -5380,9 +5385,80 @@
       });
     }
 
-    // ---- PART B: Foreign-Language Diary App (Write + Native Polish + Archive + 9:16 Card) ----
+    // ---- PART B: Foreign-Language Diary App (Voice + Line-by-Line + Native Polish + Archive + 9:16 Card) ----
     const DIARY_STORE_KEY = 'haruka_v2_diary_entries';
     let lastDiaryData = null;
+    let diaryDraftLines = [];
+    let diaryRec = null;
+    const renderDiaryDraftLines = () => {
+      const box = $('#diarySentenceList');
+      if (!box) return;
+      box.innerHTML = diaryDraftLines.map((line, i) => `
+        <div class="diary-line-row">
+          <span>${escapeHtml(line)}</span>
+          <button class="diary-line-del" data-del-dline="${i}" type="button" aria-label="문장 삭제">✕</button>
+        </div>
+      `).join('');
+    };
+    const pushDiaryLine = (raw) => {
+      const t = String(raw || '').trim();
+      if (!t) return;
+      diaryDraftLines.push(t);
+      renderDiaryDraftLines();
+    };
+    if ($('#diarySentenceList')) {
+      $('#diarySentenceList').addEventListener('click', (e) => {
+        const del = e.target.closest('[data-del-dline]');
+        if (!del) return;
+        diaryDraftLines.splice(Number(del.dataset.delDline), 1);
+        renderDiaryDraftLines();
+      });
+    }
+    if ($('#btnDiaryAddLine')) {
+      $('#btnDiaryAddLine').addEventListener('click', () => {
+        const inp = $('#diaryWriteInput');
+        if (!inp) return;
+        pushDiaryLine(inp.value);
+        inp.value = '';
+      });
+    }
+    if ($('#diaryWriteInput')) {
+      $('#diaryWriteInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.isComposing) {
+          e.preventDefault();
+          pushDiaryLine($('#diaryWriteInput').value);
+          $('#diaryWriteInput').value = '';
+        }
+      });
+    }
+    if ($('#btnDiaryMic')) {
+      $('#btnDiaryMic').addEventListener('click', () => {
+        const btn = $('#btnDiaryMic');
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) { showToast('이 브라우저에서는 음성 입력을 지원하지 않아요.'); return; }
+        if (diaryRec) {
+          try { diaryRec.stop(); } catch (_) {}
+          diaryRec = null;
+          btn.classList.remove('recording');
+          return;
+        }
+        const effectiveLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
+        const langMap = { ja: 'ja-JP', en: 'en-US', zh: 'zh-CN', es: 'es-ES', ko: 'ko-KR' };
+        const rec = new SR();
+        rec.lang = langMap[effectiveLang] || 'ja-JP';
+        rec.interimResults = false;
+        rec.continuous = false;
+        diaryRec = rec;
+        btn.classList.add('recording');
+        rec.onresult = (ev) => {
+          const txt = ev.results?.[0]?.[0]?.transcript || '';
+          if (txt.trim()) pushDiaryLine(txt.trim());
+        };
+        rec.onerror = () => { btn.classList.remove('recording'); diaryRec = null; };
+        rec.onend = () => { btn.classList.remove('recording'); diaryRec = null; };
+        try { rec.start(); } catch (_) { btn.classList.remove('recording'); diaryRec = null; }
+      });
+    }
     const loadDiaryEntries = () => {
       try { return JSON.parse(localStorage.getItem(DIARY_STORE_KEY) || '[]'); } catch (_) { return []; }
     };
@@ -5444,7 +5520,10 @@
     if ($('#btnOpenDiary')) {
       $('#btnOpenDiary').addEventListener('click', () => {
         closeDrawer();
-        $('#diaryDate').textContent = `${new Date().toISOString().slice(0, 10)} · 내 외국어 일기장`;
+        const effectiveLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
+        if ($('#diaryWriteInput')) $('#diaryWriteInput').lang = effectiveLang;
+        $('#diaryDate').textContent = `${new Date().toISOString().slice(0, 10)} · 내 외국어 일기장 (${effectiveLang.toUpperCase()})`;
+        renderDiaryDraftLines();
         renderDiaryArchive();
         $('#diaryModal')?.classList.remove('hidden');
       });
@@ -5472,7 +5551,9 @@
     const runDiaryRequest = async (fromChat = false) => {
       const btn = fromChat ? $('#btnDiaryFromChat') : $('#btnGenerateDiary');
       const effectiveLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
-      const userEntry = fromChat ? '' : ($('#diaryWriteInput')?.value || '').trim();
+      const typedNow = ($('#diaryWriteInput')?.value || '').trim();
+      const allLines = [...diaryDraftLines, ...(typedNow ? [typedNow] : [])];
+      const userEntry = fromChat ? '' : allLines.join('\n');
       const convKey = getActiveConversationKey();
       const msgs = fromChat
         ? getMessages(convKey, effectiveLang)
@@ -5480,7 +5561,7 @@
             .map((m) => ({ role: m.role, text: m.role === 'user' ? m.text : m.jp }))
         : [];
       if (!fromChat && !userEntry) {
-        showToast('오늘 있었던 일을 한 줄이라도 적어 보세요!');
+        showToast('한 문장이라도 말하거나 적어 보세요!');
         return;
       }
       if (fromChat && msgs.length < 2) {
@@ -5499,7 +5580,11 @@
         const data = await resp.json();
         if (!resp.ok || data.error) throw new Error(data.error || '생성 실패');
         showDiaryResult(data, effectiveLang);
-        if (!fromChat && $('#diaryWriteInput')) $('#diaryWriteInput').value = '';
+        if (!fromChat) {
+          diaryDraftLines = [];
+          renderDiaryDraftLines();
+          if ($('#diaryWriteInput')) $('#diaryWriteInput').value = '';
+        }
         window.HarukaUX?.playSound('mission');
         window.HarukaUX?.celebrate('confetti');
       } catch (err) {

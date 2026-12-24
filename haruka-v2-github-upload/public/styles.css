@@ -4839,3 +4839,167 @@ html[data-theme="midnight"] .mode-text small,
 html[data-theme="midnight"] .close-btn {
   color: #94A3B8 !important;
 }
+
+
+/* ============================================================================
+ * UNIFIED USER BUBBLE + FLOATING WORD POPOVER + VOICE LINE DIARY + SILKY MOTION
+ * ========================================================================== */
+
+/* 1. Silky, unhurried Apple-style bubble glide-in (no abrupt snapping!) */
+@keyframes smoothGlideIn {
+  0% { opacity: 0; transform: translateY(14px) scale(0.985); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.msg-row:last-child,
+.msg.ai:last-child {
+  animation: smoothGlideIn 0.54s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.check-card {
+  animation: smoothGlideIn 0.48s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* 2. Unified User Bubble (Meaning + 3-Level Upgrade inside ONE clean box!) */
+.user-bubble .user-ko-line {
+  margin-top: 7px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(157, 42, 99, 0.12);
+  max-width: 100%;
+  text-align: left;
+  font-size: 0.78rem;
+  color: #5C445C;
+}
+
+.user-bubble .user-bubble-tools {
+  margin-top: 7px;
+  justify-content: flex-start;
+}
+
+html[data-theme="midnight"] .user-bubble .user-ko-line {
+  border-top-color: rgba(255, 255, 255, 0.16);
+  color: rgba(241, 245, 249, 0.82);
+}
+
+/* 3. Drawer Report Button between Title & X */
+.drawer-report-btn {
+  border: 1px solid rgba(157, 42, 99, 0.15);
+  background: rgba(255, 245, 251, 0.78);
+  color: var(--ink-2);
+  border-radius: 999px;
+  padding: 4px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+html[data-theme="midnight"] .drawer-report-btn {
+  background: rgba(30, 41, 59, 0.85);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #CBD5E1;
+}
+
+/* 4. Floating Inline Word Dictionary Popover (No full-screen modal backdrop!) */
+.word-pop-floating {
+  position: fixed;
+  inset: 0;
+  z-index: 135;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: transparent !important;
+  pointer-events: none;
+}
+
+.word-pop-floating .word-pop-card {
+  pointer-events: auto;
+  width: min(330px, 88vw);
+  max-width: 330px;
+  border-radius: 24px !important;
+  box-shadow: 0 20px 56px rgba(15, 23, 42, 0.18), 0 4px 16px rgba(157, 42, 99, 0.1), inset 0 1.5px 0 rgba(255, 255, 255, 1) !important;
+  animation: smoothGlideIn 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* 5. Voice & Line-by-Line Foreign-Language Diary */
+.diary-sentence-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.diary-line-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 11px;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.74);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  font-size: 0.86rem;
+  color: var(--ink);
+  line-height: 1.45;
+  animation: smoothGlideIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.diary-line-del {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(157, 42, 99, 0.1);
+  color: var(--accent);
+  font-size: 0.74rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.diary-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.diary-line-input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(157, 42, 99, 0.14);
+  background: rgba(255, 255, 255, 0.86);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 16px;
+}
+
+.diary-mic-btn,
+.diary-add-btn {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: linear-gradient(135deg, rgba(255, 232, 244, 0.9), rgba(232, 242, 255, 0.88));
+  color: var(--accent);
+  font-size: 0.95rem;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.diary-mic-btn.recording {
+  background: linear-gradient(135deg, #FB7185 0%, #EF4444 100%);
+  color: #FFFFFF;
+}
+
+html[data-theme="midnight"] .diary-line-row {
+  background: rgba(30, 41, 59, 0.82) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  color: #F1F5F9 !important;
+}
