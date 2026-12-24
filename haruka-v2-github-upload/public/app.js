@@ -456,6 +456,7 @@
     opicGrade: 'ALL',
     tmiRegion: 'ALL',
     lang: 'ja',
+    userSpeakLang: 'ja',
     uiLang: 'auto', // 'auto' | 'ko' | 'ja' | 'en' | 'zh' | 'es'
     level: 'intermediate',
     activePersonaId: 'friend_ren',
@@ -1130,6 +1131,11 @@
       if (['ALL', 'IM', 'IH', 'AL'].includes(localState.opicGrade)) state.opicGrade = localState.opicGrade;
       if (['ALL', 'jp', 'us', 'eu', 'au', 'cn'].includes(localState.tmiRegion)) state.tmiRegion = localState.tmiRegion;
       if (['ja', 'en', 'zh', 'es', 'ko'].includes(localState.lang)) state.lang = localState.lang;
+      if (['ja', 'en', 'zh', 'es', 'ko'].includes(localState.userSpeakLang)) {
+        state.userSpeakLang = localState.userSpeakLang;
+      } else {
+        state.userSpeakLang = state.lang;
+      }
       if (['auto', 'ko', 'ja', 'en', 'zh', 'es'].includes(localState.uiLang)) state.uiLang = localState.uiLang;
       if (['beginner', 'intermediate', 'native'].includes(localState.level)) state.level = localState.level;
       if (localState.activePersonaByLang && typeof localState.activePersonaByLang === 'object') {
@@ -1415,6 +1421,25 @@
     return escapeHtml(p.avatar || '🌸');
   }
 
+  function getShortPersonaName(p) {
+    if (!p) return '';
+    if (p.shortLabel) return p.shortLabel.replace(/^[\p{Emoji}\uFE0F\u200D]+\s*/u, '').trim();
+    return String(p.name || '').replace(/\s*\(.*?\)\s*/g, '').trim();
+  }
+
+  function getShortPersonaRole(p) {
+    const roles = t('roleTags') || {};
+    if (state.mode === 'opic') return roles.opic || '코치';
+    if (state.mode === 'crisis') return roles.crisis || '돌발';
+    if (state.mode === 'tmi') return roles.tmi || '문화';
+    const id = String(p?.id || '');
+    if (/teacher/.test(id)) return roles.teacher || '선생님';
+    if (/boss/.test(id)) return roles.boss || '팀장';
+    if (/staff/.test(id)) return roles.staff || '점원';
+    if (/debate/.test(id)) return roles.debate || '토론';
+    return roles.friend || '친구';
+  }
+
   function applyUiLang() {
     const ui = getEffectiveUiLang();
     document.documentElement.lang = ui;
@@ -1440,30 +1465,44 @@
       if (sm && subKey) sm.textContent = t(subKey);
     };
 
+    setTxt('#menuBtnLabel', t('menuBtn'));
+    setTxt('#settingsBtnLabel', t('settingsBtn'));
+    setTxt('#langPairModalTitle', t('langPairTitle'));
+    setTxt('#lblMySpeakLang', t('mySpeakLangLabel'));
+    setTxt('#lblAiSpeakLang', t('aiSpeakLangLabel'));
+    setTxt('#langFilterHint', t('langFilterHint'));
+    setTxt('#btnApplyLangPair', t('confirmBtn'));
     setTxt('.drawer-title', t('menuTitle'));
     setTxt('.quota-title', t('quotaTitle'));
-    setModeTxt('#btnOpenVocab', 'vocabMenu', 'vocabMenuSub');
-    setModeTxt('#btnOpenReport', 'reportMenu', 'reportMenuSub');
-    setModeTxt('#btnOpenMemory', 'memoryMenu', 'memoryMenuSub');
-    setModeTxt('#btnOpenPhrases', 'phrasesMenu', 'phrasesMenuSub');
-    setTxt('#btnOpenOnboarding', t('onboardingBtn'));
-    setTxt('#btnOpenPlan', t('planBtn'));
-    setModeTxt('#modeDrawer [data-mode-action="free"]', 'freeMode', 'freeModeSub');
-    setModeTxt('#modeDrawer [data-mode-action="opic_coach"]', 'opicMode', 'opicModeSub');
+    setModeTxt('#btnOpenPlan', 'planBtn');
+    setModeTxt('#btnOpenReport', 'reportMenu');
+    setModeTxt('#btnOpenMemory', 'memoryMenu');
+    setModeTxt('#btnOpenPhrases', 'phrasesMenu');
+    setModeTxt('#btnOpenVocab', 'vocabMenu');
+    setModeTxt('#btnOpenOnboarding', 'onboardingBtn');
+    setModeTxt('#modeDrawer [data-mode-action="free"]', 'freeMode');
+    setModeTxt('#modeDrawer [data-mode-action="opic_coach"]', 'opicMode');
     setTxt('#modeDrawer .mode-sub-btn[data-mode-action="opic_random"]', t('opicRandomBtn'));
-    setModeTxt('#modeDrawer [data-mode-action="crisis"]', 'crisisMode', 'crisisModeSub');
-    setModeTxt('#modeDrawer .mode-item[data-mode-action="tmi"]', 'tmiMode', 'tmiModeSub');
+    setModeTxt('#modeDrawer [data-mode-action="crisis"]', 'crisisMode');
+    setModeTxt('#modeDrawer .mode-item[data-mode-action="tmi"]', 'tmiMode');
     setTxt('#modeDrawer .mode-sub-btn[data-mode-action="tmi"]', t('tmiStartBtn'));
 
-    if (!userWantsRecording && !isTranscribing) {
-      setTxt('#btnMicStart', t('micStart'));
-    }
-    setTxt('#btnMicStop', t('micStop'));
+    updateMicButtons();
+    setTxt('#btnMicReset', t('micReset'));
     setTxt('#settingsModal .modal-head h2', t('settingsTitle'));
     setTxt('#lblUiLang', t('uiLangLabel'));
     setTxt('#lblLevel', t('levelLabel'));
     setTxt('#btnSaveSettings', t('saveBtn'));
     setTxt('#btnProfileVoice', t('profileVoiceBtn'));
+
+    const swMap = t('switchLabels');
+    if (swMap && typeof swMap === 'object') {
+      for (const [inputId, labelTxt] of Object.entries(swMap)) {
+        const inp = $(`#${inputId}`);
+        const span = inp && inp.closest('.switch-row') ? inp.closest('.switch-row').querySelector('span') : null;
+        if (span && labelTxt) span.textContent = labelTxt;
+      }
+    }
 
     const onbTitle = $('.onb-title');
     if (onbTitle) onbTitle.innerHTML = escapeHtml(t('onbTitle')).replace(/\n/g, '<br/>');
@@ -1478,27 +1517,121 @@
     }
   }
 
+  const LANG_FLAG = { ja: '🇯🇵', en: '🇺🇸', ko: '🇰🇷', zh: '🇨🇳', es: '🇪🇸' };
+  let pendingMyLang = 'ja';
+  let pendingAiLang = 'ja';
+
+  function filterTranscriptByLang(rawText, lang) {
+    const s = String(rawText || '');
+    if (!s) return '';
+    let filtered = s;
+    if (lang === 'ja') {
+      filtered = s.replace(/[^\u3040-\u30FF\u4E00-\u9FFF\u3400-\u4DBF0-9a-zA-Z\s.,!?。、！？ー〜・「」『』()]/g, '');
+    } else if (lang === 'zh') {
+      filtered = s.replace(/[^\u4E00-\u9FFF\u3400-\u4DBF0-9\s.,!?。，！？、（）]/g, '');
+    } else if (lang === 'ko') {
+      filtered = s.replace(/[^\uAC00-\uD7A3\u3131-\u318E0-9\s.,!?~'"()-]/g, '');
+    } else if (lang === 'en') {
+      filtered = s.replace(/[^a-zA-Z0-9\s.,!?'"-]/g, '');
+    } else if (lang === 'es') {
+      filtered = s.replace(/[^a-zA-Z\u00C0-\u00FF\u00A1\u00BF0-9\s.,!?'"-]/g, '');
+    }
+    return filtered.replace(/\s+/g, ' ').trim();
+  }
+
+  function renderLangPairChips() {
+    document.querySelectorAll('#mySpeakLangGrid .lp-chip').forEach((b) => {
+      b.classList.toggle('active', b.dataset.myLang === pendingMyLang);
+    });
+    document.querySelectorAll('#aiSpeakLangGrid .lp-chip').forEach((b) => {
+      b.classList.toggle('active', b.dataset.aiLang === pendingAiLang);
+    });
+  }
+
+  function openLangPairModal() {
+    clearHandsFreeTimers();
+    pendingMyLang = state.mode === 'opic' ? 'en' : (state.userSpeakLang || state.lang || 'ja');
+    pendingAiLang = state.mode === 'opic' ? 'en' : (state.lang || 'ja');
+    renderLangPairChips();
+    $('#langPairModal').classList.remove('hidden');
+  }
+
+  function closeLangPairModal() {
+    $('#langPairModal').classList.add('hidden');
+  }
+
+  async function applyLangPair() {
+    const nextMy = ['ja', 'en', 'zh', 'es', 'ko'].includes(pendingMyLang) ? pendingMyLang : 'ja';
+    const nextAi = ['ja', 'en', 'zh', 'es', 'ko'].includes(pendingAiLang) ? pendingAiLang : 'ja';
+    closeLangPairModal();
+    stopAudio();
+    stopMic({ silent: true });
+    cancelInFlightChat();
+
+    state.userSpeakLang = nextMy;
+
+    if (state.mode === 'crisis' || state.mode === 'tmi') {
+      const langChanged = nextAi !== state.lang;
+      state.lang = nextAi;
+      refreshMissionWordsForLang(nextAi);
+      if (langChanged) {
+        let nextItem;
+        let modePersona;
+        if (state.mode === 'crisis') {
+          nextItem = await pickFreshCrisis(nextAi);
+          modePersona = CRISIS_PERSONA;
+          state.conversations[`crisis_${nextAi}`] = [nextItem];
+        } else {
+          nextItem = await pickFreshTmi(nextAi, state.tmiRegion);
+          modePersona = TMI_PERSONA;
+          state.conversations[`tmi_${nextAi}`] = [nextItem];
+        }
+        await saveState();
+        renderHeader();
+        renderPersonaBar();
+        renderMessages();
+        if (state.autoSpeak) speak(nextItem.jp, modePersona, nextAi);
+        else prefetchTts(nextItem.jp, modePersona, nextAi);
+        return;
+      }
+      await saveState();
+      renderHeader();
+      return;
+    }
+
+    if (state.mode === 'free') {
+      state.activePersonaByLang[state.lang] = state.activePersonaId;
+    }
+    state.mode = 'free';
+    state.lang = nextAi;
+    refreshMissionWordsForLang(nextAi);
+    const list = getPersonas(nextAi);
+    const remembered = state.activePersonaByLang[nextAi];
+    state.activePersonaId = list.some((p) => p.id === remembered) ? remembered : list[0].id;
+    state.activePersonaByLang[nextAi] = state.activePersonaId;
+    await saveState();
+    renderHeader();
+    renderPersonaBar();
+    renderMessages();
+    prefetchActiveOpening();
+  }
+
   function renderHeader() {
     const p = getActivePersonaObj();
     $('#headerAvatar').innerHTML = renderAvatarInner(p);
-    $('#headerName').textContent = p.name;
-    const langLabels = { ja: '일본어', en: '영어', zh: '중국어', es: '스페인어', ko: '한국어' };
-    $('#headerSub').textContent = state.mode === 'opic'
-      ? `OPIc · ${state.opicGrade === 'ALL' ? 'IM~AL' : state.opicGrade}`
-      : (state.mode === 'crisis'
-        ? `${t('crisisMode')} · ${langLabels[state.lang] || state.lang.toUpperCase()}`
-        : (state.mode === 'tmi'
-          ? `${t('tmiMode')} · ${state.tmiRegion === 'ALL' ? '🌍' : (TMI_FLAG[state.tmiRegion] || '')}`
-          : p.role));
+    $('#headerName').textContent = getShortPersonaName(p);
+    $('#headerSub').textContent = getShortPersonaRole(p);
     $('#apiDot').classList.toggle('on', Boolean(config.hasApiKey));
-    const effectiveLang = state.mode === 'opic' ? 'en' : state.lang;
-    document.querySelectorAll('#langSwitch .lang-btn').forEach((b) => {
-      b.classList.toggle('active', b.dataset.lang === effectiveLang);
-    });
+    const effectiveAiLang = state.mode === 'opic' ? 'en' : state.lang;
+    const effectiveMyLang = state.mode === 'opic' ? 'en' : (state.userSpeakLang || state.lang);
+    const lpText = $('#langPairText');
+    if (lpText) {
+      lpText.textContent = `${LANG_FLAG[effectiveMyLang] || '🌐'}→${LANG_FLAG[effectiveAiLang] || '🌐'}`;
+    }
     const inp = $('#chatInput');
     if (inp) {
       const phMap = t('placeholderByLang');
-      const defaultPh = (phMap && phMap[effectiveLang]) || 'Speak or type...';
+      const defaultPh = (phMap && phMap[effectiveMyLang]) || 'Speak or type...';
       inp.placeholder = state.handsFree
         ? `Hands-Free ON · ${state.handsFreeSilenceSec || 3}s`
         : defaultPh;
@@ -1685,7 +1818,7 @@
       return `
         <div class="msg ai">
           <div class="ai-row">
-            <div class="ai-avatar">${renderAvatarInner(p)}</div>
+            <button class="ai-avatar ai-avatar-btn" type="button" title="프로필 보기">${renderAvatarInner(p)}</button>
             <div class="ai-content">
               ${m.metaTag ? `<div class="ai-meta-tag">${escapeHtml(m.metaTag)}</div>` : ''}
               ${crisisCardHtml}
@@ -1805,6 +1938,7 @@
         anonId: getAnonId(),
         mode: targetMode,
         lang: targetLang,
+        userSpeakLang: targetMode === 'opic' ? 'en' : (state.userSpeakLang || targetLang),
         uiLang: getEffectiveUiLang(),
         level: state.level || 'intermediate',
         includeReading: state.showReading !== false,
@@ -1943,28 +2077,25 @@
   }
 
   function updateMicButtons() {
-    const startBtn = $('#btnMicStart');
-    const stopBtn = $('#btnMicStop');
-    if (!startBtn || !stopBtn) return;
+    const toggleBtn = $('#btnMicToggle');
+    if (!toggleBtn) return;
 
     if (isTranscribing) {
-      startBtn.disabled = true;
-      startBtn.classList.remove('recording');
-      startBtn.textContent = '인식중...';
-      stopBtn.disabled = true;
+      toggleBtn.disabled = true;
+      toggleBtn.classList.remove('recording');
+      toggleBtn.textContent = '⏳ ...';
       return;
     }
 
-    startBtn.disabled = userWantsRecording;
-    startBtn.classList.toggle('recording', userWantsRecording);
+    toggleBtn.disabled = false;
+    toggleBtn.classList.toggle('recording', userWantsRecording);
     document.body.classList.toggle('user-recording', userWantsRecording);
     if (userWantsRecording) {
       const elapsed = recordStartedAt ? Math.floor((Date.now() - recordStartedAt) / 1000) : 0;
-      startBtn.textContent = micMode === 'gemini' ? formatRecTime(elapsed) : '녹음중';
+      toggleBtn.textContent = micMode === 'gemini' ? `🔴 ${formatRecTime(elapsed)}` : t('micRecording');
     } else {
-      startBtn.textContent = '시작';
+      toggleBtn.textContent = t('micStart');
     }
-    stopBtn.disabled = !userWantsRecording;
   }
 
   function pickAudioMimeType() {
@@ -2076,7 +2207,8 @@
     const rec = new SR();
     recognition = rec;
     const sttLangMap = { ja: 'ja-JP', en: 'en-US', zh: 'zh-CN', es: 'es-ES', ko: 'ko-KR' };
-    rec.lang = state.mode === 'opic' ? 'en-US' : (sttLangMap[state.lang] || 'ja-JP');
+    const strictSpeakLang = state.mode === 'opic' ? 'en' : (state.userSpeakLang || state.lang || 'ja');
+    rec.lang = sttLangMap[strictSpeakLang] || 'ja-JP';
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
@@ -2084,12 +2216,13 @@
     let sessionFinal = '';
 
     rec.onresult = (e) => {
-      // Deduplicate Android Chrome's cumulative isFinal bug ("なんかなんかなんか 8時")
+      // Deduplicate Android Chrome's cumulative isFinal bug & strictly filter by userSpeakLang
       const finalParts = [];
       let interim = '';
       for (let i = 0; i < e.results.length; i++) {
         const res = e.results[i];
-        const txt = (res[0] ? res[0].transcript : '').trim();
+        const rawTxt = (res[0] ? res[0].transcript : '').trim();
+        const txt = filterTranscriptByLang(rawTxt, strictSpeakLang);
         if (!txt) continue;
         if (res.isFinal) {
           const prev = finalParts.length ? finalParts[finalParts.length - 1] : '';
@@ -2166,7 +2299,7 @@
         clearTimeout(micRestartTimer);
         micRestartTimer = setTimeout(() => {
           if (userWantsRecording) launchRecognitionSession();
-        }, 120);
+        }, 30);
       } else {
         updateMicButtons();
       }
@@ -2288,8 +2421,15 @@
     };
 
     if (activeRec && !silent) {
+      const immediateVal = ($('#chatInput').value || micLiveText || micConfirmedText).trim();
+      if (immediateVal) {
+        try { activeRec.abort(); } catch (_) {}
+        if (recognition === activeRec) recognition = null;
+        flushFinalTranscript(false);
+        return;
+      }
       pendingWebSpeechStopFlush = flushFinalTranscript;
-      const flushTimer = setTimeout(() => flushFinalTranscript(false), 140);
+      const flushTimer = setTimeout(() => flushFinalTranscript(false), 45);
       activeRec.addEventListener('end', () => {
         clearTimeout(flushTimer);
         flushFinalTranscript(false);
@@ -2617,6 +2757,13 @@
       if (sampleText) speak(sampleText, p, effectiveLang);
     });
 
+    $('#btnLangPair').addEventListener('click', openLangPairModal);
+    $('#btnCloseLangPair').addEventListener('click', closeLangPairModal);
+    $('#btnApplyLangPair').addEventListener('click', applyLangPair);
+    $('#langPairModal').addEventListener('click', (e) => {
+      if (e.target === $('#langPairModal')) closeLangPairModal();
+    });
+
     $('#btnSettings').addEventListener('click', openSettings);
     $('#btnCloseSettings').addEventListener('click', closeSettings);
     $('#btnSaveSettings').addEventListener('click', saveSettings);
@@ -2804,8 +2951,19 @@
       if (isImeComposing) return;
       sendMessage(chatInput.value);
     });
-    $('#btnMicStart').addEventListener('click', startMic);
-    $('#btnMicStop').addEventListener('click', () => stopMic({ silent: false }));
+    $('#btnMicToggle').addEventListener('click', () => {
+      if (userWantsRecording) stopMic({ silent: false });
+      else startMic();
+    });
+    $('#btnMicReset').addEventListener('click', () => {
+      stopMic({ silent: true });
+      micConfirmedText = '';
+      micLiveText = '';
+      draftCameFromVoice = false;
+      $('#chatInput').value = '';
+      $('#chatInput').focus();
+      showToast(t('micResetDone'), 1400);
+    });
 
     document.body.addEventListener('click', async (e) => {
       markUserActive();
@@ -2831,56 +2989,17 @@
         return;
       }
 
-      const langBtn = e.target.closest('#langSwitch .lang-btn');
-      if (langBtn) {
-        const nextLang = ['ja', 'en', 'zh', 'es', 'ko'].includes(langBtn.dataset.lang) ? langBtn.dataset.lang : 'ja';
-        if (state.mode === 'crisis' || state.mode === 'tmi') {
-          if (nextLang !== state.lang) {
-            stopAudio();
-            stopMic({ silent: true });
-            cancelInFlightChat();
-            state.lang = nextLang;
-            refreshMissionWordsForLang(nextLang);
-            let nextItem;
-            let modePersona;
-            if (state.mode === 'crisis') {
-              nextItem = await pickFreshCrisis(nextLang);
-              modePersona = CRISIS_PERSONA;
-              state.conversations[`crisis_${nextLang}`] = [nextItem];
-            } else {
-              nextItem = await pickFreshTmi(nextLang, state.tmiRegion);
-              modePersona = TMI_PERSONA;
-              state.conversations[`tmi_${nextLang}`] = [nextItem];
-            }
-            await saveState();
-            renderHeader();
-            renderPersonaBar();
-            renderMessages();
-            if (state.autoSpeak) speak(nextItem.jp, modePersona, nextLang);
-            else prefetchTts(nextItem.jp, modePersona, nextLang);
-          }
-          return;
-        }
-        if (state.mode === 'opic' || nextLang !== state.lang) {
-          stopAudio();
-          stopMic({ silent: true });
-          cancelInFlightChat();
-          if (state.mode === 'free') {
-            state.activePersonaByLang[state.lang] = state.activePersonaId;
-          }
-          state.mode = 'free';
-          state.lang = nextLang;
-          refreshMissionWordsForLang(nextLang);
-          const list = getPersonas(nextLang);
-          const remembered = state.activePersonaByLang[nextLang];
-          state.activePersonaId = list.some((p) => p.id === remembered) ? remembered : list[0].id;
-          state.activePersonaByLang[nextLang] = state.activePersonaId;
-          await saveState();
-          renderHeader();
-          renderPersonaBar();
-          renderMessages();
-          prefetchActiveOpening();
-        }
+      const myLangBtn = e.target.closest('#mySpeakLangGrid .lp-chip');
+      if (myLangBtn) {
+        pendingMyLang = myLangBtn.dataset.myLang || 'ja';
+        renderLangPairChips();
+        return;
+      }
+
+      const aiLangBtn = e.target.closest('#aiSpeakLangGrid .lp-chip');
+      if (aiLangBtn) {
+        pendingAiLang = aiLangBtn.dataset.aiLang || 'ja';
+        renderLangPairChips();
         return;
       }
 
@@ -2992,6 +3111,12 @@
         v2Memory.episodes = v2Memory.episodes.filter((ep) => ep.id !== delMem.dataset.memId);
         saveV2Memory();
         openMemoryModal();
+        return;
+      }
+
+      const avatarBtn = e.target.closest('.ai-avatar-btn');
+      if (avatarBtn) {
+        openProfileModal();
         return;
       }
 

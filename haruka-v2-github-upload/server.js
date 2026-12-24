@@ -18,6 +18,8 @@ const ANALYTICS_FILE = path.join(DATA_DIR, 'analytics.jsonl');
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
 const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || '').trim();
+const DASHSCOPE_API_KEY = (process.env.DASHSCOPE_API_KEY || '').trim();
+const DASHSCOPE_BASE_URL = (process.env.DASHSCOPE_BASE_URL || 'https://dashscope-intl.aliyuncs.com').trim().replace(/\/+$/, '');
 const ADMIN_PIN = (process.env.ADMIN_PIN || '4123').trim();
 
 // Empirically verified low-latency live models on Google Gemini API
@@ -1086,6 +1088,62 @@ async function synthesizeEdgeNeural(text, voice, rate, pitchHz = 0) {
   throw lastErr || new Error('Edge TTS failed');
 }
 
+// ---------- Alibaba DashScope Qwen3-TTS Flash (Official Commercial 5-Language Neural TTS) ----------
+const QWEN_LANG_MAP = {
+  ja: 'Japanese',
+  en: 'English',
+  ko: 'Korean',
+  zh: 'Chinese',
+  es: 'Spanish'
+};
+
+function pickQwenVoiceFromEdge(edgeVoice) {
+  const v = String(edgeVoice || '');
+  if (/Keita|Andrew|Brian|Eric|Guy|Christopher|Yunjian|Yunxi|Yunxia|Yunyang|Alvaro|Jorge|InJoon|Hyunsu/i.test(v)) {
+    return /Ryan|William|Christopher|Yunyang/i.test(v) ? 'Ryan' : 'Ethan';
+  }
+  return 'Cherry';
+}
+
+async function synthesizeQwenTts(text, lang, edgeVoice) {
+  if (!DASHSCOPE_API_KEY) throw new Error('DASHSCOPE_API_KEY not configured');
+  const voice = pickQwenVoiceFromEdge(edgeVoice);
+  const languageType = QWEN_LANG_MAP[lang] || 'Auto';
+  const endpoint = `${DASHSCOPE_BASE_URL}/api/v1/services/aigc/multimodal-generation/generation`;
+  const resp = await requestBuffer(endpoint, {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${DASHSCOPE_API_KEY}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      model: 'qwen3-tts-flash',
+      input: {
+        text,
+        voice,
+        language_type: languageType
+      }
+    }),
+    timeout: 9000
+  });
+  if (resp.statusCode < 200 || resp.statusCode >= 300) {
+    throw new Error(`Qwen3-TTS HTTP ${resp.statusCode}`);
+  }
+  const parsed = JSON.parse(resp.buffer.toString('utf8'));
+  const audioObj = parsed?.output?.audio || {};
+  if (audioObj.data && typeof audioObj.data === 'string') {
+    const buf = Buffer.from(audioObj.data, 'base64');
+    if (buf.length >= 200) return buf;
+  }
+  if (audioObj.url && typeof audioObj.url === 'string' && /^https:\/\//i.test(audioObj.url)) {
+    const audioResp = await requestBuffer(audioObj.url, { method: 'GET', timeout: 8000 });
+    if (audioResp.statusCode === 200 && audioResp.buffer && audioResp.buffer.length >= 200) {
+      return audioResp.buffer;
+    }
+  }
+  throw new Error('Qwen3-TTS empty audio response');
+}
+
 async function handleTTS(req, res, parsedUrl) {
   const text = stripControlChars(parsedUrl.searchParams.get('text'), 600);
   if (!text) return sendJson(res, 400, { error: 'text parameter is required' });
@@ -1120,7 +1178,20 @@ async function handleTTS(req, res, parsedUrl) {
     }
   }
 
-  // 2) Microsoft Edge Neural TTS (Human-like per-persona Neural voices, Free, 0 Gemini quota)
+  // 2) Alibaba DashScope Qwen3-TTS Flash (Commercial-Safe, Ultra-Natural 5-Language Neural TTS)
+  if (DASHSCOPE_API_KEY) {
+    const qVoice = pickQwenVoiceFromEdge(edgeVoice);
+    const qKey = `qw:${lang}:${qVoice}:${text}`;
+    try {
+      const audioBuf = await fetchOrCoalesceTts(qKey, () => synthesizeQwenTts(text, lang, edgeVoice));
+      const isWav = audioBuf.length >= 4 && audioBuf.slice(0, 4).toString('ascii') === 'RIFF';
+      return sendAudioBuffer(res, audioBuf, isWav ? 'audio/wav' : 'audio/mpeg', 'qwen');
+    } catch (err) {
+      console.error('[Qwen3-TTS fallback]:', err.message);
+    }
+  }
+
+  // 3) Microsoft Edge Neural TTS (Free fallback when DASHSCOPE_API_KEY is unset)
   const edgeKey = `ed:${edgeVoice}:${pitchHz}:${rate.toFixed(2)}:${text}`;
   try {
     const mp3 = await fetchOrCoalesceTts(edgeKey, () => synthesizeEdgeNeural(text, edgeVoice, rate, pitchHz));
@@ -2197,6 +2268,8 @@ async function handleApi(req, res, parsedUrl) {
     const mode = ['free', 'opic', 'crisis', 'tmi'].includes(body.mode) ? body.mode : 'free';
     const rawLang = String(body.lang || 'ja');
     const lang = mode === 'opic' ? 'en' : (['ja', 'en', 'zh', 'es', 'ko'].includes(rawLang) ? rawLang : 'ja');
+    const rawUserSpeakLang = String(body.userSpeakLang || lang);
+    const userSpeakLang = ['ja', 'en', 'zh', 'es', 'ko'].includes(rawUserSpeakLang) ? rawUserSpeakLang : lang;
     const rawUiLang = String(body.uiLang || 'ko');
     const uiLang = ['ko', 'ja', 'en', 'zh', 'es'].includes(rawUiLang) ? rawUiLang : 'ko';
     const level = ['beginner', 'intermediate', 'native'].includes(body.level) ? body.level : 'intermediate';
@@ -2220,6 +2293,9 @@ async function handleApi(req, res, parsedUrl) {
     const langOverrideNote = (lang === 'zh' || lang === 'es' || lang === 'ko')
       ? `\n\n[TARGET LANGUAGE OVERRIDE]\nSpeak strictly in ${lang === 'zh' ? 'natural Mandarin Chinese (Simplified, put Pinyin with tone marks in reply.ipa and phonetic reading in reply.reading)' : (lang === 'es' ? 'natural conversational Spanish (put IPA in reply.ipa and phonetic reading in reply.reading)' : 'natural conversational Korean (put Romanization in reply.reading)')}. Also write check.naturalJp and suggestions strictly in this target language.`
       : '';
+    const crossLangNote = (userSpeakLang !== lang || audio)
+      ? `\n\n[STRICT USER INPUT LANGUAGE]\nThe user is speaking ONLY in ${uiLangNames[userSpeakLang]}.${audio ? ` Transcribe audio STRICTLY in ${uiLangNames[userSpeakLang]} only (ignore other languages or background noise).` : ''}${userSpeakLang !== lang ? ` Understand the user's ${uiLangNames[userSpeakLang]} input and reply naturally in ${uiLangNames[lang]}.` : ''}`
+      : '';
     const uiLangNote = uiLang !== 'ko'
       ? `\n\n[USER UX LANGUAGE OVERRIDE]\nThe user's app interface language is ${uiLangNames[uiLang]}. Write ALL translations and coaching explanations (reply.ko, check.userKo, check.naturalKo, check.reasonKo, check.fixPoints[].note, newMemory) in natural ${uiLangNames[uiLang]} instead of Korean!`
       : '';
@@ -2228,7 +2304,7 @@ async function handleApi(req, res, parsedUrl) {
       ? body.missionWords.map((w) => stripControlChars(w, 30)).filter(Boolean).slice(0, 3)
       : [];
     const v2Augment = `\n\n[V2 SCORING & LONG-TERM MEMORY]\n- Always set check.score10 (number from 1.0 to 10.0, e.g. 8.6) rating how natural the user's utterance sounds to a native speaker.\n- If the user reveals a memorable personal fact (hobby, travel plan, job, goal, preference), write 1 concise summary line in newMemory (otherwise "").${memoryContext ? `\n- Remembered facts about this user (bring up naturally only when relevant):\n${memoryContext}` : ''}${missionWords.length ? `\n- User's active vocabulary mission words (gently encourage them to use these): ${missionWords.join(', ')}` : ''}`;
-    const systemInstruction = baseInstruction + langOverrideNote + uiLangNote + v2Augment;
+    const systemInstruction = baseInstruction + langOverrideNote + crossLangNote + uiLangNote + v2Augment;
 
     const t0 = Date.now();
     const audioPart = audio ? { inlineData: { mimeType: audio.mimeType, data: audio.audioBase64 } } : null;
