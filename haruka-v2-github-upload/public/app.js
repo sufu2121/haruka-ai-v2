@@ -3121,10 +3121,34 @@
         payload.imageMimeType = imageMimeType || 'image/jpeg';
       }
 
-      // 2-Track Ultra-Fast SSE Streaming Path (~0.35s first token + early-fire TTS!)
+      // 2-Track TRUE PARALLEL Path: Start Coach (/api/ai/coach) AT t=0ms alongside SSE Stream!
       if (!audioBase64) {
         let fastData = null;
         let earlySpoken = false;
+        let coachParallelPromise = null;
+        let myCoachCtrl = null;
+        if (coachAbortController) {
+          try { coachAbortController.abort(); } catch (_) {}
+        }
+        myCoachCtrl = new AbortController();
+        coachAbortController = myCoachCtrl;
+        const scenarioTag = targetMode === 'crisis' && firstCrisisMsg?.crisisCategory
+          ? `crisis:${firstCrisisMsg.crisisCategory}`
+          : (targetMode === 'tmi' && firstTmiMsg?.tmiCountry
+            ? `tmi:${firstTmiMsg.tmiCode || state.tmiRegion || 'world'}`
+            : (targetMode === 'opic' ? `opic:${state.opicGrade || 'ALL'}` : targetMode));
+        coachParallelPromise = fetch('/api/ai/coach', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: myCoachCtrl.signal,
+          body: JSON.stringify({
+            ...payload,
+            aiReplyJp: '',
+            telemetry: { ...payload.telemetry, scenarioTag }
+          })
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
         const parseLabeledStream = (raw) => {
           const out = { jp: '', reading: '', ko: '', jpDone: false };
           const lines = String(raw || '').split(/\r?\n/);
@@ -3312,62 +3336,32 @@
         recordTurnForStreak();
         incrementPersonaAffinity(targetPersona?.id, userMessage);
         recordApiUsage(fastData.tokenUsage);
-        checkMissionWordHit(userMsg.text);
         if (fastData.newMemory) recordNewMemory(fastData.newMemory);
+
+        // Apply parallel Coach result (already in-flight since t=0ms — arrives right alongside AI reply!)
+        if (!fastData.safetyBlocked && coachParallelPromise) {
+          coachParallelPromise.then(async (coachData) => {
+            if (!coachData || myCoachCtrl.signal.aborted) return;
+            if (coachAbortController === myCoachCtrl) coachAbortController = null;
+            if (coachData.check) {
+              userMsg.check = coachData.check;
+              if (coachData.check.score10) {
+                recordFluencyScore(coachData.check.score10);
+                updateDatingProgressFromScore(coachData.check.score10);
+              }
+            }
+            if (Array.isArray(coachData.suggestions) && coachData.suggestions.length) {
+              aiMsgObj.suggestions = coachData.suggestions;
+            }
+            if (coachData.tokenUsage) recordApiUsage(coachData.tokenUsage);
+            await saveState();
+            if (getActiveConversationKey() === targetConvKey) {
+              renderMessages();
+            }
+          }).catch(() => {});
+        }
         renderMessages();
         saveState();
-
-        // Track 2: Background coaching card + suggestions (abortable on reset/switch to prevent race leaks!)
-        if (!fastData.safetyBlocked) {
-          if (coachAbortController) {
-            try { coachAbortController.abort(); } catch (_) {}
-          }
-          const myCoachCtrl = new AbortController();
-          coachAbortController = myCoachCtrl;
-          const scenarioTag = targetMode === 'crisis' && firstCrisisMsg?.crisisCategory
-            ? `crisis:${firstCrisisMsg.crisisCategory}`
-            : (targetMode === 'tmi' && firstTmiMsg?.tmiCountry
-              ? `tmi:${firstTmiMsg.tmiCode || state.tmiRegion || 'world'}`
-              : (targetMode === 'opic' ? `opic:${state.opicGrade || 'ALL'}` : targetMode));
-          fetch('/api/ai/coach', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            signal: myCoachCtrl.signal,
-            body: JSON.stringify({
-              ...payload,
-              aiReplyJp: fastData.reply.jp,
-              telemetry: {
-                ...payload.telemetry,
-                scenarioTag,
-                replyLatencyMs: fastData.latencyMs || 0,
-                replyPromptTokens: fastData.tokenUsage?.promptTokens || 0,
-                replyOutputTokens: fastData.tokenUsage?.outputTokens || 0,
-                replyTotalTokens: fastData.tokenUsage?.totalTokens || 0
-              }
-            })
-          })
-            .then((r) => (r.ok ? r.json() : null))
-            .then(async (coachData) => {
-              if (!coachData || myCoachCtrl.signal.aborted) return;
-              if (coachAbortController === myCoachCtrl) coachAbortController = null;
-              if (coachData.check) {
-                userMsg.check = coachData.check;
-                if (coachData.check.score10) {
-                  recordFluencyScore(coachData.check.score10);
-                  updateDatingProgressFromScore(coachData.check.score10);
-                }
-              }
-              if (Array.isArray(coachData.suggestions) && coachData.suggestions.length) {
-                aiMsgObj.suggestions = coachData.suggestions;
-              }
-              if (coachData.tokenUsage) recordApiUsage(coachData.tokenUsage);
-              await saveState();
-              if (getActiveConversationKey() === targetConvKey) {
-                renderMessages();
-              }
-            })
-            .catch(() => {});
-        }
         return;
       }
 
@@ -3421,7 +3415,6 @@
       if (err && err.name === 'AbortError') return;
       if (restoreInputOnFail && !$('#chatInput').value.trim()) {
         $('#chatInput').value = userMessage;
-        $('#chatInput').focus();
       }
       showToast(err.message || '일시적인 오류가 발생했어요. 다시 시도해 주세요.');
     } finally {
@@ -4965,8 +4958,10 @@
 
     $('#chatForm').addEventListener('submit', (e) => {
       e.preventDefault();
-      if (isImeComposing) return;
-      sendMessage(chatInput.value);
+      isImeComposing = false;
+      const val = chatInput.value;
+      chatInput.blur();
+      sendMessage(val);
     });
     if ($('#btnSaveMemProfile')) {
       $('#btnSaveMemProfile').addEventListener('click', () => {
@@ -5004,7 +4999,6 @@
       micLiveText = '';
       draftCameFromVoice = false;
       $('#chatInput').value = '';
-      $('#chatInput').focus();
       showToast(t('micResetDone'), 1400);
     });
 
@@ -5157,7 +5151,7 @@
         const step = rtBtn.dataset.routineStep;
         if (step === 'vocab') openVocabModal();
         else if (step === 'quiz') openQuizModal();
-        else { $('#chatInput').focus(); showToast('💬 오늘 5턴만 수다 떨면 루틴 완료!'); }
+        else { closeDrawer(); showToast('💬 오늘 5턴만 수다 떨면 루틴 완료!'); }
         return;
       }
 

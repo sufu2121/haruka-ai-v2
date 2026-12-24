@@ -2148,7 +2148,54 @@ html[data-theme="midnight"] .toast {
 }
 
 .chat-column {
-  padding-top: 40px !important;
+  padding-top: 8px !important;
+}
+
+.streak-card.slim-streak {
+  padding: 8px 13px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 0;
+}
+
+.slim-streak-left {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.slim-streak-right {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.drawer-routine-card {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 245, 251, 0.72);
+  border: 1px solid rgba(157, 42, 99, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin: 4px 0;
+}
+
+.drawer-routine-head {
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+html[data-theme="midnight"] .drawer-routine-card {
+  background: rgba(30, 41, 59, 0.78) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
 }
 
 .mission-strip-wrap.quest-island-wrap.expanded {

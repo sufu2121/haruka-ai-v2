@@ -52,32 +52,6 @@
       </div>
     </header>
 
-    <!-- V2 Floating Dynamic Island: 3-Min Routine & Vocabulary Mission (Collapsed by default, top-right) -->
-    <div class="mission-strip-wrap quest-island-wrap" id="missionStripWrap">
-      <button class="quest-island-pill" id="btnQuestIsland" type="button" aria-expanded="false" aria-controls="questIslandBody" title="오늘의 3분 루틴 & 단어 미션">
-        <span class="quest-island-dot"></span>
-        <span class="quest-island-summary" id="questIslandSummary">🔥 0/3 · 🎯 0/3</span>
-        <span class="quest-island-chev" aria-hidden="true">▾</span>
-      </button>
-      <div class="quest-island-body" id="questIslandBody" aria-hidden="true">
-        <div class="routine-strip" id="dailyRoutineBar" aria-label="오늘의 3분 루틴">
-          <span class="routine-title">🔥 3분 루틴</span>
-          <div class="routine-steps-row">
-            <button class="routine-step" id="rtStepVocab" data-routine-step="vocab" type="button">① 단어</button>
-            <button class="routine-step" id="rtStepQuiz" data-routine-step="quiz" type="button">② 퀴즈</button>
-            <button class="routine-step" id="rtStepChat" data-routine-step="chat" type="button">③ 수다 0/5</button>
-          </div>
-        </div>
-        <div class="mission-strip" id="vocabMissionBar">
-          <button class="mission-title-btn" id="btnOpenVocabFromBar" type="button">🎯 단어 미션 <strong id="missionProgress">0/3</strong></button>
-          <div class="mission-words" id="missionWordsList"></div>
-        </div>
-        <div style="display:flex;justify-content:center;padding-top:2px;">
-          <button class="cert-collapse-btn" id="btnCollapseQuestIsland" type="button">▴ 위로 접기</button>
-        </div>
-      </div>
-    </div>
-
     <!-- In-Mode Control Strip (Certification Exam / Culture TMI Region — shown only inside those modes) -->
     <div class="mode-inline-wrap hidden" id="modeInlineStrip">
       <div class="mode-inline-bar cert-inline-bar hidden" id="opicInlineBar">
@@ -215,103 +189,14 @@
       </div>
 
       <div class="drawer-body">
-        <div class="streak-card" id="streakCard">
-          <div class="streak-ring-wrap">
-            <svg class="streak-ring" viewBox="0 0 40 40" aria-hidden="true">
-              <circle class="streak-track" cx="20" cy="20" r="16"></circle>
-              <circle class="streak-fill" id="streakRingFill" cx="20" cy="20" r="16"></circle>
-            </svg>
-            <span class="streak-fire">🔥</span>
-          </div>
-          <div class="streak-info">
-            <div class="streak-main" id="streakMain">0일 연속 학습</div>
-            <div class="streak-sub" id="streakSub">오늘 0 / 10턴 · 이번 주 0분</div>
-          </div>
+        <!-- Ultra-slim 1-line horizontal streak & weekly study time bar -->
+        <div class="streak-card slim-streak" id="streakCard">
+          <span class="slim-streak-left">🔥 <strong id="streakMain">0일 연속</strong></span>
+          <span class="slim-streak-right" id="streakSub">오늘 0 / 10턴 · 이번 주 0분</span>
+          <svg class="hidden" viewBox="0 0 40 40" aria-hidden="true"><circle id="streakRingFill" cx="20" cy="20" r="16"></circle></svg>
         </div>
 
-        <div class="quota-card" id="quotaCard">
-          <div class="quota-head">
-            <span class="quota-title">API 사용량 한도</span>
-            <span class="quota-pill">FREE</span>
-          </div>
-
-          <div class="quota-block">
-            <div class="quota-row">
-              <span>오늘 사용량</span>
-              <strong id="quotaDayPct">0.000% 사용됨</strong>
-            </div>
-            <div class="quota-track"><div class="quota-bar" id="quotaDayBar"></div></div>
-            <div class="quota-sub" id="quotaDaySub">100.000% 남음 · 자정 초기화</div>
-          </div>
-
-          <div class="quota-block">
-            <div class="quota-row">
-              <span>월간 한도</span>
-              <strong id="quotaMonthPct">0.000% 사용됨</strong>
-            </div>
-            <div class="quota-track"><div class="quota-bar month" id="quotaMonthBar"></div></div>
-            <div class="quota-sub" id="quotaMonthSub">100.000% 남음 · 다음 달 1일 초기화</div>
-          </div>
-        </div>
-
-        <div class="toss-menu-group">
-          <button class="mode-item toss-item" id="btnOpenPlan" type="button">
-            <span class="mode-icon">💎</span>
-            <span class="mode-text"><strong>요금제</strong></span>
-            <span class="toss-chev">›</span>
-          </button>
-
-          <button class="mode-item toss-item" id="btnOpenReport" type="button">
-            <span class="mode-icon">📈</span>
-            <span class="mode-text"><strong>성장 리포트</strong></span>
-            <span class="toss-chev">›</span>
-          </button>
-
-          <button class="mode-item toss-item" id="btnOpenPhrases" type="button">
-            <span class="mode-icon">⭐</span>
-            <span class="mode-text"><strong>저장된 표현장 <span class="phrase-count-badge" id="phraseCountBadge">0</span></strong></span>
-            <span class="toss-chev">›</span>
-          </button>
-
-          <button class="mode-item toss-item" id="btnOpenVocab" type="button">
-            <span class="mode-icon">📚</span>
-            <span class="mode-text"><strong>단어장</strong></span>
-            <span class="toss-chev">›</span>
-          </button>
-
-          <button class="mode-item toss-item" id="btnOpenCurriculum" type="button">
-            <span class="mode-icon">🗓️</span>
-            <span class="mode-text"><strong>30일 커리큘럼</strong></span>
-            <span class="toss-chev">›</span>
-          </button>
-
-          <button class="mode-item toss-item" id="btnOpenQuiz" type="button">
-            <span class="mode-icon">🚇</span>
-            <span class="mode-text"><strong>지하철 무음 퀴즈</strong></span>
-            <span class="toss-chev">›</span>
-          </button>
-
-          <button class="mode-item toss-item" id="btnOpenDiary" type="button">
-            <span class="mode-icon">📔</span>
-            <span class="mode-text"><strong>외국어 일기장</strong></span>
-            <span class="toss-chev">›</span>
-          </button>
-
-          <button class="mode-item toss-item" id="btnOpenCallDrawer" type="button">
-            <span class="mode-icon">📞</span>
-            <span class="mode-text"><strong>실시간 통화 모드</strong></span>
-            <span class="toss-chev">›</span>
-          </button>
-
-          <button class="mode-item toss-item hidden" id="btnInstallPwa" type="button">
-            <span class="mode-icon">📲</span>
-            <span class="mode-text"><strong>홈 화면에 앱 설치</strong></span>
-            <span class="toss-chev">›</span>
-          </button>
-        </div>
-
-        <hr class="drawer-divider" />
-
+        <!-- Group 1 (TOP): Conversation Modes -->
         <div class="toss-menu-group">
           <button class="mode-item toss-item active" data-mode-action="free" type="button">
             <span class="mode-icon">💬</span>
@@ -342,6 +227,104 @@
             <span class="mode-text"><strong>문화 TMI 모드</strong></span>
             <span class="toss-chev">›</span>
           </button>
+
+          <button class="mode-item toss-item" id="btnOpenCallDrawer" type="button">
+            <span class="mode-icon">📞</span>
+            <span class="mode-text"><strong>실시간 통화 모드</strong></span>
+            <span class="toss-chev">›</span>
+          </button>
+        </div>
+
+        <hr class="drawer-divider" />
+
+        <!-- Group 2: Learning Tools + 3-Min Routine inside Menu -->
+        <div class="toss-menu-group">
+          <button class="mode-item toss-item" id="btnOpenVocab" type="button">
+            <span class="mode-icon">📚</span>
+            <span class="mode-text"><strong>단어장</strong></span>
+            <span class="toss-chev">›</span>
+          </button>
+
+          <button class="mode-item toss-item" id="btnOpenPhrases" type="button">
+            <span class="mode-icon">⭐</span>
+            <span class="mode-text"><strong>저장된 표현장 <span class="phrase-count-badge" id="phraseCountBadge">0</span></strong></span>
+            <span class="toss-chev">›</span>
+          </button>
+
+          <div class="drawer-routine-card" id="dailyRoutineBar" aria-label="오늘의 3분 루틴">
+            <div class="drawer-routine-head">🔥 오늘의 3분 루틴</div>
+            <div class="routine-steps-row">
+              <button class="routine-step" id="rtStepVocab" data-routine-step="vocab" type="button">① 단어</button>
+              <button class="routine-step" id="rtStepQuiz" data-routine-step="quiz" type="button">② 퀴즈</button>
+              <button class="routine-step" id="rtStepChat" data-routine-step="chat" type="button">③ 수다 0/5</button>
+            </div>
+          </div>
+
+          <button class="mode-item toss-item" id="btnOpenDiary" type="button">
+            <span class="mode-icon">📔</span>
+            <span class="mode-text"><strong>외국어 일기장</strong></span>
+            <span class="toss-chev">›</span>
+          </button>
+
+          <button class="mode-item toss-item" id="btnOpenCurriculum" type="button">
+            <span class="mode-icon">🗓️</span>
+            <span class="mode-text"><strong>30일 커리큘럼</strong></span>
+            <span class="toss-chev">›</span>
+          </button>
+
+          <button class="mode-item toss-item" id="btnOpenQuiz" type="button">
+            <span class="mode-icon">🚇</span>
+            <span class="mode-text"><strong>지하철 무음 퀴즈</strong></span>
+            <span class="toss-chev">›</span>
+          </button>
+        </div>
+
+        <hr class="drawer-divider" />
+
+        <!-- Group 3 (BOTTOM): Report, Plan & Free Quota -->
+        <div class="toss-menu-group">
+          <button class="mode-item toss-item" id="btnOpenReport" type="button">
+            <span class="mode-icon">📈</span>
+            <span class="mode-text"><strong>성장 리포트</strong></span>
+            <span class="toss-chev">›</span>
+          </button>
+
+          <button class="mode-item toss-item" id="btnOpenPlan" type="button">
+            <span class="mode-icon">💎</span>
+            <span class="mode-text"><strong>요금제</strong></span>
+            <span class="toss-chev">›</span>
+          </button>
+
+          <button class="mode-item toss-item hidden" id="btnInstallPwa" type="button">
+            <span class="mode-icon">📲</span>
+            <span class="mode-text"><strong>홈 화면에 앱 설치</strong></span>
+            <span class="toss-chev">›</span>
+          </button>
+        </div>
+
+        <div class="quota-card" id="quotaCard">
+          <div class="quota-head">
+            <span class="quota-title">API 사용량 한도</span>
+            <span class="quota-pill">FREE</span>
+          </div>
+
+          <div class="quota-block">
+            <div class="quota-row">
+              <span>오늘 사용량</span>
+              <strong id="quotaDayPct">0.000% 사용됨</strong>
+            </div>
+            <div class="quota-track"><div class="quota-bar" id="quotaDayBar"></div></div>
+            <div class="quota-sub" id="quotaDaySub">100.000% 남음 · 자정 초기화</div>
+          </div>
+
+          <div class="quota-block">
+            <div class="quota-row">
+              <span>월간 한도</span>
+              <strong id="quotaMonthPct">0.000% 사용됨</strong>
+            </div>
+            <div class="quota-track"><div class="quota-bar month" id="quotaMonthBar"></div></div>
+            <div class="quota-sub" id="quotaMonthSub">100.000% 남음 · 다음 달 1일 초기화</div>
+          </div>
         </div>
       </div>
     </nav>
