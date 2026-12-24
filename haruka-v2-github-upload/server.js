@@ -1099,7 +1099,8 @@ async function synthesizeEdgeNeural(text, voice, rate, pitchHz = 0) {
   throw lastErr || new Error('Edge TTS failed');
 }
 
-// ---------- Google Cloud TTS Chirp 3: HD (1M Free Chars/Mo, 100% Native 5-Language Voices) ----------
+// ---------- Google Cloud TTS (Lossless LINEAR16 24kHz Studio WAV — Zero 32kbps MP3 Metallic Artifacts!) ----------
+// JA & KO use 100% native-trained Neural2/Wavenet voices (zero foreign accent!); EN & ES use Chirp 3: HD!
 const CHIRP3_LANG_CODE = {
   ja: 'ja-JP',
   en: 'en-US',
@@ -1108,15 +1109,42 @@ const CHIRP3_LANG_CODE = {
   es: 'es-ES'
 };
 
-const CHIRP3_VOICE_BY_QWEN = {
-  // Female native Chirp 3 HD voices
-  'Ono Anna': 'Aoede', 'Vivian': 'Aoede', 'Sohee': 'Aoede', 'Cherry': 'Aoede', 'Sonrisa': 'Aoede',
-  'Maia': 'Kore', 'Jennifer': 'Kore', 'Serena': 'Kore', 'Jada': 'Kore', 'Katerina': 'Kore',
-  'Momo': 'Leda', 'Bella': 'Leda', 'Chelsie': 'Leda', 'Sunny': 'Leda', 'Kiki': 'Leda',
-  // Male native Chirp 3 HD voices
-  'Moon': 'Puck', 'Aiden': 'Puck', 'Kai': 'Puck', 'Ethan': 'Puck', 'Bodega': 'Puck',
-  'Elias': 'Charon', 'Arthur': 'Charon', 'Vincent': 'Charon', 'Marcus': 'Charon', 'Eldric Sage': 'Charon',
-  'Neil': 'Fenrir', 'Ryan': 'Fenrir', 'Lenn': 'Fenrir', 'Dylan': 'Fenrir', 'Andre': 'Fenrir'
+const GOOGLE_NATIVE_VOICE_BY_QWEN = {
+  // Japanese (100% Native Japanese Neural2 / Wavenet)
+  'Ono Anna': 'ja-JP-Neural2-B',
+  'Maia': 'ja-JP-Wavenet-A',
+  'Momo': 'ja-JP-Wavenet-B',
+  'Moon': 'ja-JP-Neural2-C',
+  'Elias': 'ja-JP-Neural2-D',
+  'Neil': 'ja-JP-Wavenet-D',
+  // Korean (100% Native Korean Neural2 / Wavenet)
+  'Sohee': 'ko-KR-Neural2-A',
+  'Serena': 'ko-KR-Neural2-B',
+  'Chelsie': 'ko-KR-Wavenet-A',
+  'Kai': 'ko-KR-Neural2-C',
+  'Vincent': 'ko-KR-Wavenet-D',
+  'Lenn': 'ko-KR-Wavenet-C',
+  // English (Chirp 3: HD)
+  'Vivian': 'en-US-Chirp3-HD-Aoede',
+  'Jennifer': 'en-US-Chirp3-HD-Kore',
+  'Bella': 'en-US-Chirp3-HD-Leda',
+  'Aiden': 'en-US-Chirp3-HD-Puck',
+  'Arthur': 'en-US-Chirp3-HD-Charon',
+  'Ryan': 'en-US-Chirp3-HD-Fenrir',
+  // Spanish (Chirp 3: HD)
+  'Sonrisa': 'es-ES-Chirp3-HD-Aoede',
+  'Katerina': 'es-ES-Chirp3-HD-Kore',
+  'Kiki': 'es-ES-Chirp3-HD-Leda',
+  'Bodega': 'es-ES-Chirp3-HD-Puck',
+  'Eldric Sage': 'es-ES-Chirp3-HD-Charon',
+  'Andre': 'es-ES-Chirp3-HD-Fenrir',
+  // Chinese fallback (Chirp 3: HD)
+  'Cherry': 'cmn-CN-Chirp3-HD-Aoede',
+  'Jada': 'cmn-CN-Chirp3-HD-Kore',
+  'Sunny': 'cmn-CN-Chirp3-HD-Leda',
+  'Ethan': 'cmn-CN-Chirp3-HD-Puck',
+  'Marcus': 'cmn-CN-Chirp3-HD-Charon',
+  'Dylan': 'cmn-CN-Chirp3-HD-Fenrir'
 };
 
 // Only use Qwen3-TTS for voices whose native language matches the target language (zero foreign accent!)
@@ -1132,8 +1160,15 @@ async function synthesizeGoogleChirp3Tts(text, lang, qwenVoice, edgeVoice) {
   if (!GOOGLE_TTS_API_KEY) throw new Error('GOOGLE_TTS_API_KEY not configured');
   const langCode = CHIRP3_LANG_CODE[lang] || 'ja-JP';
   const isMale = /Keita|Andrew|Brian|Eric|Guy|Christopher|Yunjian|Yunxi|Yunxia|Yunyang|Alvaro|Jorge|InJoon|Hyunsu/i.test(String(edgeVoice || ''));
-  const speakerName = CHIRP3_VOICE_BY_QWEN[qwenVoice] || (isMale ? 'Puck' : 'Aoede');
-  const voiceName = `${langCode}-Chirp3-HD-${speakerName}`;
+  const mapped = GOOGLE_NATIVE_VOICE_BY_QWEN[qwenVoice];
+  const fallbackByLang = {
+    ja: isMale ? 'ja-JP-Neural2-C' : 'ja-JP-Neural2-B',
+    ko: isMale ? 'ko-KR-Neural2-C' : 'ko-KR-Neural2-A',
+    en: isMale ? 'en-US-Chirp3-HD-Puck' : 'en-US-Chirp3-HD-Aoede',
+    es: isMale ? 'es-ES-Chirp3-HD-Puck' : 'es-ES-Chirp3-HD-Aoede',
+    zh: isMale ? 'cmn-CN-Chirp3-HD-Puck' : 'cmn-CN-Chirp3-HD-Aoede'
+  };
+  const voiceName = (mapped && mapped.startsWith(langCode)) ? mapped : (fallbackByLang[lang] || 'ja-JP-Neural2-B');
   const endpoint = `https://texttospeech.googleapis.com/v1/text:synthesize?key=${encodeURIComponent(GOOGLE_TTS_API_KEY)}`;
   const resp = await requestBuffer(endpoint, {
     method: 'POST',
@@ -1141,19 +1176,20 @@ async function synthesizeGoogleChirp3Tts(text, lang, qwenVoice, edgeVoice) {
     body: JSON.stringify({
       input: { text },
       voice: { languageCode: langCode, name: voiceName },
-      audioConfig: { audioEncoding: 'MP3' }
+      // LINEAR16 24kHz uncompressed WAV eliminates 32kbps MP3 robotic/Vocaloid artifacts completely!
+      audioConfig: { audioEncoding: 'LINEAR16', sampleRateHertz: 24000 }
     }),
     timeout: 8000
   });
   if (resp.statusCode < 200 || resp.statusCode >= 300) {
     const errBody = resp.buffer.toString('utf8').slice(0, 180);
-    throw new Error(`Chirp3 HTTP ${resp.statusCode}: ${errBody}`);
+    throw new Error(`GoogleTTS HTTP ${resp.statusCode}: ${errBody}`);
   }
   const parsed = JSON.parse(resp.buffer.toString('utf8'));
   const b64 = String(parsed?.audioContent || '');
-  if (!b64) throw new Error('Chirp3 empty audio');
+  if (!b64) throw new Error('GoogleTTS empty audio');
   const buf = Buffer.from(b64, 'base64');
-  if (buf.length < 200) throw new Error('Chirp3 audio too short');
+  if (buf.length < 200) throw new Error('GoogleTTS audio too short');
   return buf;
 }
 
@@ -1261,23 +1297,37 @@ async function handleTTS(req, res, parsedUrl) {
     }
   }
 
-  // 2) Google Cloud TTS Chirp 3: HD (1M Free Chars/Mo, 100% Native Accent for All 5 Languages!)
-  if (GOOGLE_TTS_API_KEY) {
-    const chKey = `ch3:${lang}:${rawQwenVoice || edgeVoice}:${text}`;
+  // 2) For Chinese (zh), prefer Alibaba Qwen3-TTS Flash first (100% native Mandarin!)
+  const qVoice = pickQwenVoiceFromEdge(edgeVoice, rawQwenVoice);
+  const isNativeQwen = Boolean(QWEN_NATIVE_BY_LANG[lang]?.has(qVoice));
+  if (lang === 'zh' && DASHSCOPE_API_KEY && isNativeQwen) {
+    const qKey = `qw:${lang}:${qVoice}:${text}`;
     try {
-      const mp3 = await fetchOrCoalesceTts(chKey, () => synthesizeGoogleChirp3Tts(text, lang, rawQwenVoice, edgeVoice));
-      ttsDiag.lastChirp3Err = '';
-      return sendAudioBuffer(res, mp3, 'audio/mpeg', 'chirp3');
+      const audioBuf = await fetchOrCoalesceTts(qKey, () => synthesizeQwenTts(text, lang, edgeVoice, qVoice));
+      ttsDiag.lastQwenErr = '';
+      const isWav = audioBuf.length >= 4 && audioBuf.slice(0, 4).toString('ascii') === 'RIFF';
+      return sendAudioBuffer(res, audioBuf, isWav ? 'audio/wav' : 'audio/mpeg', 'qwen');
     } catch (err) {
-      ttsDiag.lastChirp3Err = String(err.message || '').slice(0, 160);
-      console.error('[Chirp3 fallback]:', ttsDiag.lastChirp3Err);
+      ttsDiag.lastQwenErr = String(err.message || '').slice(0, 160);
+      console.error('[Qwen3-TTS fallback]:', ttsDiag.lastQwenErr);
     }
   }
 
-  // 3) Alibaba DashScope Qwen3-TTS Flash (Native-matched voices only — prevents foreign-accent cross-lingual artifacts!)
-  const qVoice = pickQwenVoiceFromEdge(edgeVoice, rawQwenVoice);
-  const isNativeQwen = Boolean(QWEN_NATIVE_BY_LANG[lang]?.has(qVoice));
-  if (DASHSCOPE_API_KEY && isNativeQwen) {
+  // 3) Google Cloud TTS (Lossless 24kHz LINEAR16 WAV: Native Neural2 for JA/KO, Chirp 3 HD for EN/ES/ZH)
+  if (GOOGLE_TTS_API_KEY) {
+    const chKey = `g24:${lang}:${rawQwenVoice || edgeVoice}:${text}`;
+    try {
+      const wav = await fetchOrCoalesceTts(chKey, () => synthesizeGoogleChirp3Tts(text, lang, rawQwenVoice, edgeVoice));
+      ttsDiag.lastChirp3Err = '';
+      return sendAudioBuffer(res, wav, 'audio/wav', 'chirp3');
+    } catch (err) {
+      ttsDiag.lastChirp3Err = String(err.message || '').slice(0, 160);
+      console.error('[GoogleTTS fallback]:', ttsDiag.lastChirp3Err);
+    }
+  }
+
+  // 4) Alibaba DashScope Qwen3-TTS Flash fallback for other native voices
+  if (lang !== 'zh' && DASHSCOPE_API_KEY && isNativeQwen) {
     const qKey = `qw:${lang}:${qVoice}:${text}`;
     try {
       const audioBuf = await fetchOrCoalesceTts(qKey, () => synthesizeQwenTts(text, lang, edgeVoice, qVoice));
