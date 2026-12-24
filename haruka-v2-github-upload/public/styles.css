@@ -361,11 +361,11 @@ body.user-recording .liquid-orb {
   width: min(78%, 440px);
   max-width: min(78%, 440px);
   align-self: flex-end;
-  background: linear-gradient(160deg, rgba(255, 255, 255, 0.84) 0%, rgba(246, 250, 255, 0.74) 100%);
+  background: linear-gradient(155deg, rgba(255, 240, 248, 0.88) 0%, rgba(248, 245, 255, 0.86) 100%);
   backdrop-filter: blur(16px) saturate(180%);
   -webkit-backdrop-filter: blur(16px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.95);
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05), inset 0 1.5px 0 rgba(255, 255, 255, 0.98);
+  border: 1px solid rgba(255, 255, 255, 0.96);
+  box-shadow: 0 8px 24px rgba(157, 42, 99, 0.055), inset 0 1.5px 0 rgba(255, 255, 255, 0.98);
   border-radius: 22px;
   border-top-right-radius: 7px;
   padding: 13px 15px;
@@ -373,6 +373,26 @@ body.user-recording .liquid-orb {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+
+.check-example-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.check-example-top .btn-bookmark {
+  flex-shrink: 0;
+  margin-top: -1px;
+}
+
+.check-foot-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding-top: 2px;
 }
 
 .check-head {
@@ -801,10 +821,10 @@ body.user-recording .liquid-orb {
 }
 
 .persona-pill.active {
-  background: linear-gradient(135deg, rgba(190, 49, 118, 0.88) 0%, rgba(140, 36, 92, 0.94) 100%);
-  border-color: rgba(255, 255, 255, 0.42);
-  box-shadow: 0 6px 18px rgba(157, 42, 99, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.44);
-  color: #FFFFFF;
+  background: linear-gradient(135deg, rgba(246, 174, 212, 0.78) 0%, rgba(226, 158, 210, 0.82) 100%);
+  border-color: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 5px 16px rgba(219, 112, 168, 0.18), inset 0 1.5px 0 rgba(255, 255, 255, 0.86);
+  color: #5B193D;
 }
 
 .persona-pill.starter-pill {
@@ -903,9 +923,9 @@ body.user-recording .liquid-orb {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  background: linear-gradient(135deg, #EC4899 0%, #9D2A63 100%);
-  box-shadow: 0 5px 14px rgba(157, 42, 99, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.86);
+  background: linear-gradient(135deg, rgba(248, 178, 214, 0.88) 0%, rgba(226, 142, 192, 0.92) 100%);
+  box-shadow: 0 5px 14px rgba(219, 112, 168, 0.22), inset 0 1.5px 0 rgba(255, 255, 255, 0.78);
   color: #FFFFFF;
   font-size: 1rem;
   font-weight: 700;
@@ -3376,9 +3396,9 @@ html[data-theme="midnight"] .drawer-routine-card {
 }
 
 .cert-scroll-row .grade-chip.active {
-  background: linear-gradient(135deg, rgba(190, 49, 118, 0.9) 0%, rgba(140, 36, 92, 0.95) 100%);
-  border-color: rgba(255, 255, 255, 0.4);
-  color: #FFFFFF;
+  background: linear-gradient(135deg, rgba(246, 174, 212, 0.8) 0%, rgba(226, 158, 210, 0.84) 100%);
+  border-color: rgba(255, 255, 255, 0.92);
+  color: #5B193D;
 }
 
 .mode-inline-cta {

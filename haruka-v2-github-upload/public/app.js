@@ -2836,6 +2836,10 @@
             ? `<span class="score10-pill ${Number(scoreVal) < 8 ? 'mid' : ''}">${scoreVal} / 10점</span>`
             : '';
 
+          const upgradeBtnInCard = (m.text && m.text.length >= 2 && m.text !== '📸 사진 공유')
+            ? `<button class="quiet-btn" data-upgrade-sentence="${escapeHtml(m.text)}" type="button">✨ 3단계 업그레이드</button>`
+            : '';
+
           checkHtml = `
             <div class="check-card">
               <div class="check-head">
@@ -2843,16 +2847,13 @@
                   ${scoreBadge}
                   <span class="check-tag ${st}">${tagLabel}</span>
                 </div>
-                ${chk.naturalJp ? `
-                  <div class="check-head-actions">
-                    <button class="quiet-btn btn-speak" data-text="${escapeHtml(chk.naturalJp)}" type="button">🔊 예문 듣기</button>
-                    <button class="btn-bookmark ${bmSaved ? 'saved' : ''}" data-bm-text="${escapeHtml(chk.naturalJp)}" data-bm-ipa="${escapeHtml(chk.naturalIpa || '')}" data-bm-reading="${escapeHtml(chk.naturalReading || '')}" data-bm-ko="${escapeHtml(chk.naturalKo || '')}" data-bm-lang="${effectiveLang}" data-bm-persona="${escapeHtml(p.name)}" type="button" title="내 표현장에 저장">${bmSaved ? '★' : '☆'}</button>
-                  </div>
-                ` : ''}
               </div>
               ${showExample ? `
-                <div class="check-example">
-                  <div class="check-jp">${escapeHtml(chk.naturalJp)}</div>
+                <div class="check-example check-example-rel">
+                  <div class="check-example-top">
+                    <div class="check-jp">${escapeHtml(chk.naturalJp)}</div>
+                    ${chk.naturalJp ? `<button class="btn-bookmark ${bmSaved ? 'saved' : ''}" data-bm-text="${escapeHtml(chk.naturalJp)}" data-bm-ipa="${escapeHtml(chk.naturalIpa || '')}" data-bm-reading="${escapeHtml(chk.naturalReading || '')}" data-bm-ko="${escapeHtml(chk.naturalKo || '')}" data-bm-lang="${effectiveLang}" data-bm-persona="${escapeHtml(p.name)}" type="button" title="내 표현장에 저장">${bmSaved ? '★' : '☆'}</button>` : ''}
+                  </div>
                   ${chk.naturalIpa ? `<div class="check-ipa">${escapeHtml(chk.naturalIpa)}</div>` : ''}
                   ${chk.naturalReading ? `<div class="check-reading">${escapeHtml(chk.naturalReading)}</div>` : ''}
                   ${chk.naturalKo ? `<div class="check-ko">${escapeHtml(chk.naturalKo)}</div>` : ''}
@@ -2860,6 +2861,10 @@
               ` : ''}
               ${fixRows}
               ${chk.reasonKo ? `<div class="check-reason">${escapeHtml(chk.reasonKo)}</div>` : ''}
+              <div class="check-foot-actions">
+                ${chk.naturalJp ? `<button class="quiet-btn btn-speak" data-text="${escapeHtml(chk.naturalJp)}" type="button">🔊 듣기</button>` : ''}
+                ${upgradeBtnInCard}
+              </div>
             </div>
           `;
         }
@@ -2872,15 +2877,14 @@
         const wpmHtml = m.wpm
           ? `<span class="wpm-badge">⚡ ${escapeHtml(String(m.wpm))}</span>`
           : '';
-        const upgradeBtn = (m.text && m.text.length >= 2 && m.text !== '📸 사진 공유')
-          ? `<button class="user-mini-btn" data-upgrade-sentence="${escapeHtml(m.text)}" type="button">✨ 3단계 업그레이드</button>`
+        const voiceToolsHtml = (wpmHtml || myVoiceBtn)
+          ? `<div class="user-bubble-tools">${wpmHtml}${myVoiceBtn}</div>`
           : '';
         return `
           <div class="msg user msg-row">
             <div class="user-bubble">
               ${photoHtml}<div>${escapeHtml(m.text)}</div>
-              ${userKoHtml}
-              <div class="user-bubble-tools">${wpmHtml}${myVoiceBtn}${upgradeBtn}</div>
+              ${voiceToolsHtml}
             </div>
             ${checkHtml}
           </div>
