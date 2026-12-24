@@ -1,0 +1,6 @@
+# 개인 API 키 및 로컬 대화 기록은 절대 GitHub에 올라가지 않도록 차단
+data/
+*.tmp
+.env
+node_modules/
+.DS_Store

@@ -4242,11 +4242,12 @@
         });
         if (pool.length && !pool.some((p) => p.id === state.activePersonaId)) {
           state.activePersonaId = pool[0].id;
-          persistState();
           renderHeader();
           renderMessages();
         }
         renderPersonaBar();
+        saveState();
+        prefetchActiveOpening();
         const names = { US: '🇺🇸 미국 성우 6명', UK: '🇬🇧 영국 런던 성우 4명', AU: '🇦🇺 호주 시드니 성우 4명' };
         showToast(`${names[c] || c}으로 전환했어요`);
       });
@@ -4303,9 +4304,9 @@
           suggestions: []
         };
         state.conversations.opic_coach_eva = [msg];
-        persistState();
         renderHeader();
         renderMessages();
+        saveState();
         showToast(`🎓 ${info.label} 모드로 전환했어요!`);
         speak(msg.jp, null, info.lang);
       });

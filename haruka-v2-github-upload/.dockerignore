@@ -1,0 +1,6 @@
+data/
+*.log
+*.tmp
+.git/
+node_modules/
+_tmp_*
