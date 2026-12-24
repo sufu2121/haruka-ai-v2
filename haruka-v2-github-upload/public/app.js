@@ -4,6 +4,17 @@
     ...(window.HARUKA_V2_EXTRA_PERSONAS || {})
   };
   const VOCAB_BY_LANG = window.HARUKA_V2_VOCAB || {};
+  const CURRICULUM_30 = window.HARUKA_V2_CURRICULUM || [];
+  const QUIZ_BY_LANG = window.HARUKA_V2_QUIZ || {};
+  const PRON_DRILLS = window.HARUKA_V2_PRON_DRILLS || {};
+  const LS_CURRICULUM_KEY = 'haruka_v2_curriculum_done_v1';
+  const LS_PRON_QUOTA_KEY = 'haruka_v2_pron_quota_v1';
+  const LS_ROUTINE_KEY = 'haruka_v2_routine_v1';
+  const MONTHLY_AZURE_PRON_LIMIT = 500;
+  const wordLookupCache = new Map();
+  let activeWordLookup = null;
+  let waveAudioCtx = null;
+  let waveRafId = 0;
   const I18N_DICT = window.HARUKA_I18N || {};
 
   function detectBrowserUiLang() {
@@ -768,6 +779,196 @@
     st.bestStreak = Math.max(st.bestStreak, st.currentStreak);
     writeLocalJson(LS_STREAK_KEY, st);
     renderStreakWidget();
+    renderDailyRoutine();
+  }
+
+  // ---------- Daily 3-Min Routine Tracker ----------
+  function loadRoutineData() {
+    const today = getLocalDateKey(0);
+    const raw = readLocalJson(LS_ROUTINE_KEY);
+    if (raw && raw.date === today) {
+      return { date: today, vocabDone: Boolean(raw.vocabDone), quizDone: Boolean(raw.quizDone), celebrated: Boolean(raw.celebrated) };
+    }
+    return { date: today, vocabDone: false, quizDone: false, celebrated: false };
+  }
+
+  function markRoutineStep(stepKey) {
+    const rt = loadRoutineData();
+    if (stepKey === 'vocab') rt.vocabDone = true;
+    if (stepKey === 'quiz') rt.quizDone = true;
+    writeLocalJson(LS_ROUTINE_KEY, rt);
+    renderDailyRoutine();
+  }
+
+  function renderDailyRoutine() {
+    const rt = loadRoutineData();
+    const turns = loadStreakData().todayTurns || 0;
+    const chatDone = turns >= 5;
+    const vEl = $('#rtStepVocab');
+    const qEl = $('#rtStepQuiz');
+    const cEl = $('#rtStepChat');
+    if (vEl) {
+      vEl.classList.toggle('done', rt.vocabDone);
+      vEl.textContent = rt.vocabDone ? '✓ ① 단어' : '① 단어';
+    }
+    if (qEl) {
+      qEl.classList.toggle('done', rt.quizDone);
+      qEl.textContent = rt.quizDone ? '✓ ② 퀴즈' : '② 퀴즈';
+    }
+    if (cEl) {
+      cEl.classList.toggle('done', chatDone);
+      cEl.textContent = chatDone ? '✓ ③ 수다 5/5' : `③ 수다 ${Math.min(5, turns)}/5`;
+    }
+    if (rt.vocabDone && rt.quizDone && chatDone && !rt.celebrated) {
+      rt.celebrated = true;
+      writeLocalJson(LS_ROUTINE_KEY, rt);
+      showToast('🎉 오늘의 3분 루틴 완주! 연속 출석 불꽃 +1 🔥', 3200);
+    }
+  }
+
+  // ---------- Tappable Words in AI Bubbles & Instant Mini Dictionary ----------
+  function renderTappableText(text, lang, fullContext) {
+    const raw = String(text || '');
+    if (!raw) return '';
+    const ctxAttr = escapeHtml(String(fullContext || raw).slice(0, 220));
+    try {
+      if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+        const localeMap = { ja: 'ja', en: 'en', ko: 'ko', zh: 'zh', es: 'es' };
+        const seg = new Intl.Segmenter(localeMap[lang] || 'en', { granularity: 'word' });
+        let out = '';
+        for (const part of seg.segment(raw)) {
+          if (part.isWordLike && part.segment.trim().length > 0) {
+            out += `<span class="tap-word" data-word="${escapeHtml(part.segment)}" data-ctx="${ctxAttr}">${escapeHtml(part.segment)}</span>`;
+          } else {
+            out += escapeHtml(part.segment);
+          }
+        }
+        return out;
+      }
+    } catch (_) {}
+    return raw.split(/(\s+)/).map((tok) => {
+      const clean = tok.replace(/^[.,!?。、！？"'()]+|[.,!?。、！？"'()]+$/g, '');
+      if (clean.length > 0 && !/^\s+$/.test(tok)) {
+        return `<span class="tap-word" data-word="${escapeHtml(clean)}" data-ctx="${ctxAttr}">${escapeHtml(tok)}</span>`;
+      }
+      return escapeHtml(tok);
+    }).join('');
+  }
+
+  async function openWordLookup(word, context) {
+    const cleanWord = String(word || '').trim();
+    if (!cleanWord) return;
+    const lang = state.mode === 'opic' ? 'en' : (state.lang || 'ja');
+    const uiLang = getEffectiveUiLang();
+    const cacheKey = `${lang}:${uiLang}:${cleanWord.toLowerCase()}`;
+
+    $('#wordPopWord').textContent = cleanWord;
+    $('#wordPopReading').textContent = '사전 찾는 중...';
+    $('#wordPopMeaning').textContent = '';
+    $('#wordPopExBox').classList.add('hidden');
+    activeWordLookup = { word: cleanWord, reading: '', meaning: '', lang };
+    $('#wordPopModal').classList.remove('hidden');
+
+    if (wordLookupCache.has(cacheKey)) {
+      const cached = wordLookupCache.get(cacheKey);
+      applyWordLookupResult(cached, lang);
+      return;
+    }
+
+    try {
+      const r = await fetch('/api/ai/word', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          word: cleanWord,
+          context: String(context || '').slice(0, 220),
+          lang,
+          uiLang,
+          apiKey: config.apiKey || '',
+          model: config.model || VALID_MODELS[0]
+        })
+      });
+      if (!r.ok) throw new Error('lookup failed');
+      const d = await r.json();
+      wordLookupCache.set(cacheKey, d);
+      if (wordLookupCache.size > 200) wordLookupCache.delete(wordLookupCache.keys().next().value);
+      applyWordLookupResult(d, lang);
+    } catch (_) {
+      $('#wordPopReading').textContent = '';
+      $('#wordPopMeaning').textContent = '뜻을 불러오지 못했어요. 잠시 후 다시 눌러 주세요.';
+    }
+  }
+
+  function applyWordLookupResult(d, lang) {
+    activeWordLookup = {
+      word: d.word || $('#wordPopWord').textContent,
+      reading: d.reading || '',
+      meaning: d.meaning || '',
+      lang
+    };
+    $('#wordPopReading').textContent = d.reading || '';
+    $('#wordPopMeaning').textContent = d.meaning || '';
+    if (d.example) {
+      $('#wordPopEx').textContent = d.example;
+      $('#wordPopExTr').textContent = d.exampleTr || '';
+      $('#wordPopExBox').classList.remove('hidden');
+    } else {
+      $('#wordPopExBox').classList.add('hidden');
+    }
+  }
+
+  // ---------- Live 5-Bar Web Audio Waveform Visualizer ----------
+  function stopMicWave() {
+    if (waveRafId) {
+      cancelAnimationFrame(waveRafId);
+      waveRafId = 0;
+    }
+    if (waveAudioCtx) {
+      try { waveAudioCtx.close(); } catch (_) {}
+      waveAudioCtx = null;
+    }
+    const waveEl = $('#micWave');
+    if (waveEl) {
+      waveEl.classList.remove('css-fallback');
+      waveEl.querySelectorAll('i').forEach((bar) => { bar.style.height = '5px'; });
+    }
+  }
+
+  function startMicWave(stream = null) {
+    stopMicWave();
+    const waveEl = $('#micWave');
+    if (!waveEl) return;
+    const bars = [...waveEl.querySelectorAll('i')];
+    if (!bars.length) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!stream || !AC) {
+      waveEl.classList.add('css-fallback');
+      return;
+    }
+    try {
+      const ctx = new AC();
+      waveAudioCtx = ctx;
+      const src = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 64;
+      analyser.smoothingTimeConstant = 0.72;
+      src.connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      const bins = [1, 3, 5, 7, 9];
+      const tick = () => {
+        if (!userWantsRecording || !waveAudioCtx) return;
+        analyser.getByteFrequencyData(data);
+        for (let i = 0; i < bars.length; i++) {
+          const v = data[bins[i]] || 0;
+          const h = Math.max(4, Math.min(16, Math.round(4 + (v / 255) * 14)));
+          bars[i].style.height = `${h}px`;
+        }
+        waveRafId = requestAnimationFrame(tick);
+      };
+      waveRafId = requestAnimationFrame(tick);
+    } catch (_) {
+      waveEl.classList.add('css-fallback');
+    }
   }
 
   function renderStreakWidget() {
@@ -1275,8 +1476,11 @@
           config.voicevoxEnabled = srvCfg.voicevoxEnabled !== false;
           config.hasApiKey = true;
           writeLocalJson(LS_CONFIG_KEY, config);
-        } else if (!config.apiKey && srvCfg.envConfigured) {
+        } else if (srvCfg.envConfigured) {
           config.hasApiKey = true;
+          for (const k of Object.keys(state.conversations)) {
+            state.conversations[k] = (state.conversations[k] || []).filter((m) => m.role !== 'notice');
+          }
         }
       }
     } catch (_) {}
@@ -1289,7 +1493,7 @@
   // ---------- V2 3-Tier Long-Term Memory, Affinity, Vocab Mission, Onboarding & 10-Grade Trendline ----------
   let v2Memory = {
     onboarded: false,
-    profile: { name: '', goal: '' },
+    profile: { name: '', goal: '', likes: '', dislikes: '', notes: '' },
     interests: ['애니·영화', '카페·맛집', '면접·비즈니스'],
     episodes: [],
     affinityByPersona: {}
@@ -1304,7 +1508,15 @@
     if (m && typeof m === 'object') {
       v2Memory = {
         onboarded: Boolean(m.onboarded),
-        profile: (m.profile && typeof m.profile === 'object') ? { name: String(m.profile.name || ''), goal: String(m.profile.goal || '') } : { name: '', goal: '' },
+        profile: (m.profile && typeof m.profile === 'object')
+          ? {
+              name: String(m.profile.name || ''),
+              goal: String(m.profile.goal || ''),
+              likes: String(m.profile.likes || ''),
+              dislikes: String(m.profile.dislikes || ''),
+              notes: String(m.profile.notes || '')
+            }
+          : { name: '', goal: '', likes: '', dislikes: '', notes: '' },
         interests: Array.isArray(m.interests) ? m.interests : ['애니·영화', '카페·맛집', '면접·비즈니스'],
         episodes: Array.isArray(m.episodes) ? m.episodes : [],
         affinityByPersona: (m.affinityByPersona && typeof m.affinityByPersona === 'object') ? { ...m.affinityByPersona } : {}
@@ -1343,7 +1555,10 @@
     const parts = [];
     // Tier 1: Core user profile
     if (v2Memory.profile?.name) parts.push(`User Name: ${v2Memory.profile.name}`);
-    if (v2Memory.profile?.goal) parts.push(`User Goal/Job: ${v2Memory.profile.goal}`);
+    if (v2Memory.profile?.goal) parts.push(`User Goal: ${v2Memory.profile.goal}`);
+    if (v2Memory.profile?.likes) parts.push(`Likes/Hobbies: ${v2Memory.profile.likes}`);
+    if (v2Memory.profile?.dislikes) parts.push(`Dislikes/Avoid: ${v2Memory.profile.dislikes}`);
+    if (v2Memory.profile?.notes) parts.push(`Extra Note: ${v2Memory.profile.notes}`);
     if (v2Memory.interests.length) parts.push(`Interests: ${v2Memory.interests.join(', ')}`);
     // Tier 3: Relationship affinity with this persona
     const aff = getPersonaAffinityLevel(personaId);
@@ -1412,6 +1627,7 @@
     }
     if (newlyDone > 0) {
       renderMissionBar();
+      markRoutineStep('vocab');
       showToast(`🎯 단어 미션 달성! (${completedMissionWords.size}/${activeMissionWords.length})`);
     }
   }
@@ -1496,8 +1712,14 @@
     closeDrawer();
     const nEl = $('#inputMemName');
     const gEl = $('#inputMemGoal');
+    const lEl = $('#inputMemLikes');
+    const dEl = $('#inputMemDislikes');
+    const ntEl = $('#inputMemNotes');
     if (nEl) nEl.value = v2Memory.profile?.name || '';
     if (gEl) gEl.value = v2Memory.profile?.goal || '';
+    if (lEl) lEl.value = v2Memory.profile?.likes || '';
+    if (dEl) dEl.value = v2Memory.profile?.dislikes || '';
+    if (ntEl) ntEl.value = v2Memory.profile?.notes || '';
     $('#memoryInterests').innerHTML = v2Memory.interests.length
       ? v2Memory.interests.map((t) => `<span class="v2-pill rose">${escapeHtml(t)}</span>`).join('')
       : '<span class="vv-note">선택된 취향이 없어요. 온보딩에서 골라보세요!</span>';
@@ -1589,6 +1811,266 @@
   function openPlanModal() {
     closeDrawer();
     $('#planModal').classList.remove('hidden');
+  }
+
+  // ---------- 30-Day Curriculum, Subway 4-Choice Quiz & Phoneme Pronunciation Coach ----------
+  let quizCursor = 0;
+  let quizCorrectCount = 0;
+  let pronDrillIdx = 0;
+  let pronRecorder = null;
+  let pronStream = null;
+  let pronChunks = [];
+  let isPronRecording = false;
+
+  function loadCompletedDays() {
+    const raw = readLocalJson(LS_CURRICULUM_KEY);
+    return new Set(Array.isArray(raw) ? raw.map(Number) : []);
+  }
+
+  function markDayComplete(dayNum) {
+    const s = loadCompletedDays();
+    s.add(Number(dayNum));
+    writeLocalJson(LS_CURRICULUM_KEY, [...s]);
+  }
+
+  function openCurriculumModal() {
+    closeDrawer();
+    const done = loadCompletedDays();
+    const pct = Math.round((done.size / Math.max(1, CURRICULUM_30.length)) * 100);
+    $('#currProgText').textContent = `${done.size} / ${CURRICULUM_30.length}일 완료 (${pct}%)`;
+    $('#currProgBar').style.width = `${pct}%`;
+    $('#curriculumList').innerHTML = CURRICULUM_30.map((c) => {
+      const isDone = done.has(c.day);
+      return `
+        <div class="curr-item ${isDone ? 'done' : ''}">
+          <div class="curr-meta">
+            <div class="curr-title">${isDone ? '✓ ' : ''}${c.icon} Day ${c.day} · ${escapeHtml(c.title)}</div>
+            <div class="curr-desc">${escapeHtml(c.desc)}</div>
+          </div>
+          <button class="primary-btn small btn-start-day" data-day="${c.day}" type="button">${isDone ? '복습' : '시작'}</button>
+        </div>
+      `;
+    }).join('');
+    $('#curriculumModal').classList.remove('hidden');
+  }
+
+  async function startCurriculumDay(dayNum) {
+    const item = CURRICULUM_30.find((c) => c.day === Number(dayNum));
+    if (!item) return;
+    $('#curriculumModal').classList.add('hidden');
+    markDayComplete(item.day);
+    state.mode = 'free';
+    syncActivePersonaForLang(state.lang);
+    const lang = state.lang || 'ja';
+    const openingText = item.starter?.[lang] || item.starter?.ja || '';
+    const convKey = state.activePersonaId;
+    state.conversations[convKey] = [{
+      role: 'ai',
+      jp: openingText,
+      ipa: '',
+      reading: '',
+      ko: lang === 'ko' ? (item.starter?.en || '') : (item.starter?.ko || ''),
+      metaTag: `🗓️ Day ${item.day} · ${item.title}`,
+      suggestions: []
+    }];
+    await saveState();
+    renderHeader();
+    renderPersonaBar();
+    renderMessages();
+    if (state.autoSpeak) speak(openingText, getActivePersonaObj(), lang);
+    else prefetchTts(openingText, getActivePersonaObj(), lang);
+    showToast(`🗓️ Day ${item.day} [${item.title}] 시작!`);
+  }
+
+  function renderQuizCard() {
+    const lang = state.mode === 'opic' ? 'en' : (state.lang || 'ja');
+    const list = QUIZ_BY_LANG[lang] || QUIZ_BY_LANG.ja || [];
+    if (!list.length) return;
+    const q = list[quizCursor % list.length];
+    const langNames = { ja: '🇯🇵 일본어', en: '🇺🇸 영어', ko: '🇰🇷 한국어', zh: '🇨🇳 중국어', es: '🇪🇸 스페인어' };
+    $('#quizLangBadge').textContent = langNames[lang] || lang.toUpperCase();
+    $('#quizScoreBadge').textContent = `정답 ${quizCorrectCount}개 · 무음 OK`;
+    $('#quizSituation').textContent = q.situation;
+    const shuffled = q.options.map((text, idx) => ({ text, isCorrect: idx === q.answer }))
+      .sort(() => Math.random() - 0.5);
+    $('#quizOptions').innerHTML = shuffled.map((opt, idx) => `
+      <button class="quiz-opt-btn" data-quiz-correct="${opt.isCorrect ? '1' : '0'}" type="button">${idx + 1}. ${escapeHtml(opt.text)}</button>
+    `).join('');
+    $('#quizFeedback').classList.add('hidden');
+    $('#quizFeedback').textContent = '';
+    $('#btnNextQuiz').classList.add('hidden');
+  }
+
+  function openQuizModal() {
+    closeDrawer();
+    renderQuizCard();
+    $('#quizModal').classList.remove('hidden');
+  }
+
+  function loadPronQuota() {
+    const raw = readLocalJson(LS_PRON_QUOTA_KEY);
+    const mk = getLocalMonthKey();
+    if (raw && raw.monthKey === mk) return { monthKey: mk, used: Number(raw.used) || 0 };
+    return { monthKey: mk, used: 0 };
+  }
+
+  function incrementPronQuota() {
+    const q = loadPronQuota();
+    q.used += 1;
+    writeLocalJson(LS_PRON_QUOTA_KEY, q);
+    return q;
+  }
+
+  async function blobToWav16kBase64(blob) {
+    const arrayBuf = await blob.arrayBuffer();
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    const ctx = new AC();
+    try {
+      const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+      const targetRate = 16000;
+      const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * targetRate)), targetRate);
+      const src = offline.createBufferSource();
+      src.buffer = decoded;
+      src.connect(offline.destination);
+      src.start(0);
+      const rendered = await offline.startRendering();
+      const samples = rendered.getChannelData(0);
+      const wavBuf = new ArrayBuffer(44 + samples.length * 2);
+      const view = new DataView(wavBuf);
+      const writeStr = (off, str) => { for (let i = 0; i < str.length; i++) view.setUint8(off + i, str.charCodeAt(i)); };
+      writeStr(0, 'RIFF');
+      view.setUint32(4, 36 + samples.length * 2, true);
+      writeStr(8, 'WAVE');
+      writeStr(12, 'fmt ');
+      view.setUint32(16, 16, true);
+      view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true);
+      view.setUint32(24, targetRate, true);
+      view.setUint32(28, targetRate * 2, true);
+      view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true);
+      writeStr(36, 'data');
+      view.setUint32(40, samples.length * 2, true);
+      let offset = 44;
+      for (let i = 0; i < samples.length; i++) {
+        const s = Math.max(-1, Math.min(1, samples[i]));
+        view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+        offset += 2;
+      }
+      const bytes = new Uint8Array(wavBuf);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+      }
+      return btoa(bin);
+    } catch (_) {
+      return null;
+    } finally {
+      try { ctx.close(); } catch (_) {}
+    }
+  }
+
+  function renderPronModal() {
+    const lang = state.mode === 'opic' ? 'en' : (state.lang || 'ja');
+    const drills = PRON_DRILLS[lang] || PRON_DRILLS.ja || [];
+    const target = drills[pronDrillIdx % drills.length] || '';
+    const langNames = { ja: '🇯🇵 일본어 발음', en: '🇺🇸 영어 발음', ko: '🇰🇷 한국어 발음', zh: '🇨🇳 중국어 발음', es: '🇪🇸 스페인어 발음' };
+    $('#pronLangBadge').textContent = langNames[lang] || lang;
+    const q = loadPronQuota();
+    const rem = Math.max(0, MONTHLY_AZURE_PRON_LIMIT - q.used);
+    const qb = $('#pronQuotaBadge');
+    if (qb) qb.textContent = `🔬 정밀 ${rem}/${MONTHLY_AZURE_PRON_LIMIT}회`;
+    $('#pronTargetText').textContent = target;
+    $('#pronResultBox').classList.add('hidden');
+    $('#btnPronRecord').textContent = '🎙️ 따라 읽고 발음 채점하기';
+    $('#btnPronRecord').disabled = false;
+  }
+
+  function openPronModal() {
+    closeDrawer();
+    renderPronModal();
+    $('#pronModal').classList.remove('hidden');
+  }
+
+  async function togglePronRecording() {
+    if (isPronRecording) {
+      isPronRecording = false;
+      if (pronRecorder && pronRecorder.state !== 'inactive') {
+        try { pronRecorder.stop(); } catch (_) {}
+      }
+      $('#btnPronRecord').textContent = '⏳ 발음 정밀 분석 중...';
+      $('#btnPronRecord').disabled = true;
+      return;
+    }
+    try {
+      pronStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      pronChunks = [];
+      const mimeType = pickAudioMimeType();
+      const opts = mimeType ? { mimeType, audioBitsPerSecond: 24000 } : { audioBitsPerSecond: 24000 };
+      pronRecorder = new MediaRecorder(pronStream, opts);
+      const actualMime = pronRecorder.mimeType || mimeType || 'audio/webm';
+      pronRecorder.ondataavailable = (e) => { if (e.data && e.data.size > 0) pronChunks.push(e.data); };
+      pronRecorder.onstop = async () => {
+        if (pronStream) { try { pronStream.getTracks().forEach((t) => t.stop()); } catch (_) {} pronStream = null; }
+        const blob = new Blob(pronChunks, { type: actualMime });
+        pronChunks = [];
+        try {
+          const qBefore = loadPronQuota();
+          const allowAzure = qBefore.used < MONTHLY_AZURE_PRON_LIMIT;
+          const wavB64 = allowAzure ? await blobToWav16kBase64(blob) : null;
+          const audioBase64 = wavB64 || await blobToBase64(blob);
+          const sendMime = wavB64 ? 'audio/wav' : actualMime;
+          const lang = state.mode === 'opic' ? 'en' : (state.lang || 'ja');
+          const referenceText = $('#pronTargetText').textContent || '';
+          const r = await fetch('/api/pronunciation', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              audioBase64,
+              audioMimeType: sendMime,
+              referenceText,
+              lang,
+              uiLang: getEffectiveUiLang(),
+              apiKey: config.apiKey || '',
+              model: config.model || VALID_MODELS[0]
+            })
+          });
+          if (!r.ok) {
+            const err = await r.json().catch(() => ({}));
+            throw new Error(err.error || '발음 채점에 실패했어요.');
+          }
+          const d = await r.json();
+          if (d.engine === 'azure-phoneme') {
+            const qAfter = incrementPronQuota();
+            const qb = $('#pronQuotaBadge');
+            if (qb) qb.textContent = `🔬 정밀 ${Math.max(0, MONTHLY_AZURE_PRON_LIMIT - qAfter.used)}/${MONTHLY_AZURE_PRON_LIMIT}회`;
+          }
+          $('#pronAcc').textContent = `${d.accuracy}점`;
+          $('#pronFlu').textContent = `${d.fluency}점`;
+          $('#pronPro').textContent = `${d.prosody}점`;
+          $('#pronWordsList').innerHTML = (d.words || []).map((w) => {
+            const cls = w.score >= 82 ? 'good' : (w.score >= 65 ? 'mid' : 'bad');
+            return `<span class="pron-word-pill ${cls}" title="${escapeHtml(w.issue || '')}">${escapeHtml(w.word)} ${w.score}</span>`;
+          }).join('');
+          $('#pronTipText').textContent = `${d.engine === 'azure-phoneme' ? '[Azure 음소 정밀] ' : '[AI 발음 코치] '}${d.tip || ''}`;
+          $('#pronResultBox').classList.remove('hidden');
+          recordTurnForStreak();
+        } catch (err) {
+          showToast(err.message || '발음 채점 중 오류가 발생했어요.');
+        } finally {
+          $('#btnPronRecord').textContent = '🎙️ 다시 읽고 채점하기';
+          $('#btnPronRecord').disabled = false;
+        }
+      };
+      isPronRecording = true;
+      const { isIOS, isSafari } = isAppleWebKit();
+      if (isIOS || isSafari) pronRecorder.start();
+      else pronRecorder.start(250);
+      $('#btnPronRecord').textContent = '■ 녹음 종료하고 채점받기';
+    } catch (_) {
+      showToast('마이크 권한을 허용해 주세요.');
+    }
   }
 
   // ---------- Render ----------
@@ -1813,6 +2295,47 @@
     prefetchActiveOpening();
   }
 
+  function isAppleWebKit() {
+    const ua = navigator.userAgent || '';
+    const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const isSafari = /^((?!chrome|android).)*safari/i.test(ua);
+    return { isIOS, isSafari };
+  }
+
+  let audioUnlocked = false;
+  function unlockIosAudioOnce() {
+    if (audioUnlocked) return;
+    audioUnlocked = true;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) {
+        const ctx = new AC();
+        if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+        const buf = ctx.createBuffer(1, 1, 22050);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        src.start(0);
+      }
+    } catch (_) {}
+  }
+
+  function renderModeInlineStrip() {
+    const strip = $('#modeInlineStrip');
+    const opicBar = $('#opicInlineBar');
+    const tmiBar = $('#tmiInlineBar');
+    const missionWrap = $('#missionStripWrap');
+    if (missionWrap) {
+      missionWrap.classList.toggle('hidden', state.mode !== 'free');
+    }
+    if (!strip || !opicBar || !tmiBar) return;
+    const showOpic = state.mode === 'opic';
+    const showTmi = state.mode === 'tmi';
+    strip.classList.toggle('hidden', !showOpic && !showTmi);
+    opicBar.classList.toggle('hidden', !showOpic);
+    tmiBar.classList.toggle('hidden', !showTmi);
+  }
+
   function renderHeader() {
     const p = getActivePersonaObj();
     $('#headerAvatar').innerHTML = renderAvatarInner(p);
@@ -1834,6 +2357,7 @@
         : defaultPh;
     }
     renderDrawerState();
+    renderModeInlineStrip();
     renderDatingHud();
   }
 
@@ -2030,7 +2554,7 @@
               ${tmiCardHtml}
               <div class="blind-wrap ${isBlurred ? 'blind-hidden' : ''}" data-reveal-key="${escapeHtml(revealKey)}">
                 <div class="blind-text">
-                  <div class="ai-jp">${escapeHtml(m.jp)}</div>
+                  <div class="ai-jp">${renderTappableText(m.jp, effectiveLang, m.jp)}</div>
                   ${state.showReading && m.ipa ? `<div class="ai-ipa">${escapeHtml(m.ipa)}</div>` : ''}
                   ${state.showReading && m.reading ? `<div class="ai-reading">${escapeHtml(m.reading)}</div>` : ''}
                   ${state.showMeaning && m.ko ? `<div class="ai-ko">${escapeHtml(m.ko)}</div>` : ''}
@@ -2105,22 +2629,17 @@
     const firstCrisisMsg = targetMode === 'crisis' ? msgs.find((m) => m.crisisCategory) : null;
     const firstTmiMsg = targetMode === 'tmi' ? msgs.find((m) => m.tmiTitle) : null;
 
-    if (!config.hasApiKey) {
-      const cleaned = msgs.filter((m) => m.role !== 'notice');
-      cleaned.push({ role: 'notice', userText: displayUserText });
-      state.conversations[targetConvKey] = cleaned;
-      if (restoreInputOnFail) $('#chatInput').value = userMessage;
-      renderMessages();
-      return;
-    }
+    // Remove any legacy API-key notice cards; server validates Render GEMINI_API_KEY or client override directly
+    state.conversations[targetConvKey] = msgs.filter((m) => m.role !== 'notice');
+    const activeMsgs = state.conversations[targetConvKey];
 
     // Slim history to last 6 turns with text/jp only (~70% smaller upload payload!)
-    const historySnapshot = msgs
+    const historySnapshot = activeMsgs
       .filter((m) => m.role === 'user' || m.role === 'ai')
       .slice(-6)
       .map((m) => (m.role === 'user' ? { role: 'user', text: m.text } : { role: 'ai', jp: m.jp }));
     const userMsg = { role: 'user', text: displayUserText, check: null };
-    msgs.push(userMsg);
+    activeMsgs.push(userMsg);
 
     sendingPersonaId = targetConvKey;
     if (audioBase64) {
@@ -2209,7 +2728,7 @@
         if (fastData.safetyBlocked && fastData.check) {
           userMsg.check = fastData.check;
         }
-        msgs.push(aiMsgObj);
+        activeMsgs.push(aiMsgObj);
         if (chatAbortController === controller) {
           chatAbortController = null;
           sendingPersonaId = null;
@@ -2301,7 +2820,7 @@
         userMsg.text = (data.userTranscript || userMessage || '(음성 메시지)').trim();
       }
       userMsg.check = data.check || null;
-      msgs.push({
+      activeMsgs.push({
         role: 'ai',
         jp: data.reply.jp,
         ipa: data.reply.ipa || '',
@@ -2326,8 +2845,8 @@
         }
       }
     } catch (err) {
-      const idx = msgs.indexOf(userMsg);
-      if (idx !== -1) msgs.splice(idx, 1);
+      const idx = activeMsgs.indexOf(userMsg);
+      if (idx !== -1) activeMsgs.splice(idx, 1);
 
       if (err && err.name === 'AbortError') return;
       if (restoreInputOnFail && !$('#chatInput').value.trim()) {
@@ -2415,16 +2934,16 @@
 
   function pickAudioMimeType() {
     if (!window.MediaRecorder || typeof MediaRecorder.isTypeSupported !== 'function') return '';
-    const candidates = [
-      'audio/webm;codecs=opus',
-      'audio/webm',
-      'audio/mp4',
-      'audio/ogg;codecs=opus'
-    ];
+    const { isIOS, isSafari } = isAppleWebKit();
+    // Prefer audio/mp4 first on iOS/macOS Safari so Groq Whisper & Gemini decode cleanly
+    const candidates = (isIOS || isSafari)
+      ? ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus']
+      : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
     return candidates.find((t) => MediaRecorder.isTypeSupported(t)) || '';
   }
 
   function cleanupMediaStream() {
+    stopMicWave();
     clearInterval(recordTimerInterval);
     recordTimerInterval = null;
     if (mediaStream) {
@@ -2490,7 +3009,10 @@
       recordStartedAt = Date.now();
       updateMicButtons();
 
-      rec.start(250);
+      const { isIOS, isSafari } = isAppleWebKit();
+      if (isIOS || isSafari) rec.start();
+      else rec.start(250);
+      startMicWave(stream);
       clearInterval(recordTimerInterval);
       recordTimerInterval = setInterval(() => {
         if (!userWantsRecording) return;
@@ -2745,9 +3267,15 @@
       userWantsRecording = true;
       recordStartedAt = Date.now();
       updateMicButtons();
-      rec.start(250);
-      // Run parallel live SpeechRecognition preview so user sees recognized words in real time!
-      startLivePreviewRec(strictSpeakLang, prefixSnapshot);
+      const { isIOS, isSafari } = isAppleWebKit();
+      // iOS/Safari MediaRecorder produces cleaner complete MP4 without 250ms timeslice fragmentation
+      if (isIOS || isSafari) rec.start();
+      else rec.start(250);
+      startMicWave(stream);
+      // On Android & Desktop Chrome, run parallel live preview; on iOS skip it so iOS audio session never conflicts!
+      if (!isIOS) {
+        startLivePreviewRec(strictSpeakLang, prefixSnapshot);
+      }
       clearInterval(recordTimerInterval);
       recordTimerInterval = setInterval(() => {
         if (!userWantsRecording) return;
@@ -2801,6 +3329,7 @@
     userWantsRecording = true;
     recordStartedAt = Date.now();
     updateMicButtons();
+    startMicWave(null);
     launchRecognitionSession();
     if (fromHandsFree) {
       showToast(`🎙️ 말씀해 주세요 (${state.handsFreeSilenceSec || 3}초 침묵 시 자동 전송)`, 1800);
@@ -2850,6 +3379,7 @@
     }
 
     if (!userWantsRecording && !recognition) return;
+    stopMicWave();
     userWantsRecording = false;
     micMode = 'none';
     updateMicButtons();
@@ -3235,6 +3765,40 @@
     const btnOpenPhrases = $('#btnOpenPhrases');
     if (btnOpenPhrases) btnOpenPhrases.addEventListener('click', openPhrasesModal);
     if ($('#btnOpenVocab')) $('#btnOpenVocab').addEventListener('click', openVocabModal);
+    if ($('#btnOpenCurriculum')) $('#btnOpenCurriculum').addEventListener('click', openCurriculumModal);
+    if ($('#btnCloseCurriculum')) $('#btnCloseCurriculum').addEventListener('click', () => $('#curriculumModal').classList.add('hidden'));
+    if ($('#btnOpenQuiz')) $('#btnOpenQuiz').addEventListener('click', openQuizModal);
+    if ($('#btnCloseQuiz')) $('#btnCloseQuiz').addEventListener('click', () => $('#quizModal').classList.add('hidden'));
+    if ($('#btnNextQuiz')) $('#btnNextQuiz').addEventListener('click', () => { quizCursor += 1; renderQuizCard(); });
+    if ($('#btnOpenPron')) $('#btnOpenPron').addEventListener('click', openPronModal);
+    if ($('#btnClosePron')) $('#btnClosePron').addEventListener('click', () => $('#pronModal').classList.add('hidden'));
+    if ($('#btnNextPronDrill')) $('#btnNextPronDrill').addEventListener('click', () => { pronDrillIdx += 1; renderPronModal(); });
+    if ($('#btnPronListen')) $('#btnPronListen').addEventListener('click', () => speak($('#pronTargetText').textContent, null, state.mode === 'opic' ? 'en' : state.lang));
+    if ($('#btnPronListenSlow')) $('#btnPronListenSlow').addEventListener('click', () => speak($('#pronTargetText').textContent, null, state.mode === 'opic' ? 'en' : state.lang, null, 0.75));
+    if ($('#btnPronRecord')) $('#btnPronRecord').addEventListener('click', togglePronRecording);
+    if ($('#btnCloseWordPop')) $('#btnCloseWordPop').addEventListener('click', () => $('#wordPopModal').classList.add('hidden'));
+    if ($('#wordPopModal')) {
+      $('#wordPopModal').addEventListener('click', (e) => {
+        if (e.target === $('#wordPopModal')) $('#wordPopModal').classList.add('hidden');
+      });
+    }
+    if ($('#btnWordPopSpeak')) {
+      $('#btnWordPopSpeak').addEventListener('click', () => {
+        if (activeWordLookup?.word) speak(activeWordLookup.word, null, activeWordLookup.lang);
+      });
+    }
+    if ($('#btnWordPopSave')) {
+      $('#btnWordPopSave').addEventListener('click', () => {
+        if (!activeWordLookup?.word) return;
+        toggleSavedPhrase({
+          text: activeWordLookup.word,
+          reading: activeWordLookup.reading,
+          ko: activeWordLookup.meaning,
+          lang: activeWordLookup.lang,
+          personaName: '📖 단어 사전'
+        });
+      });
+    }
     if ($('#btnOpenVocabFromBar')) $('#btnOpenVocabFromBar').addEventListener('click', openVocabModal);
     if ($('#btnCloseVocab')) $('#btnCloseVocab').addEventListener('click', () => $('#vocabModal').classList.add('hidden'));
     if ($('#btnOpenReport')) $('#btnOpenReport').addEventListener('click', openReportModal);
@@ -3424,7 +3988,10 @@
       $('#btnSaveMemProfile').addEventListener('click', () => {
         v2Memory.profile = {
           name: String($('#inputMemName')?.value || '').trim().slice(0, 30),
-          goal: String($('#inputMemGoal')?.value || '').trim().slice(0, 80)
+          goal: String($('#inputMemGoal')?.value || '').trim().slice(0, 80),
+          likes: String($('#inputMemLikes')?.value || '').trim().slice(0, 80),
+          dislikes: String($('#inputMemDislikes')?.value || '').trim().slice(0, 80),
+          notes: String($('#inputMemNotes')?.value || '').trim().slice(0, 160)
         };
         saveV2Memory();
         showToast('🧠 내 고정 프로필을 저장했어요!');
@@ -3456,6 +4023,9 @@
       $('#chatInput').focus();
       showToast(t('micResetDone'), 1400);
     });
+
+    document.body.addEventListener('touchstart', unlockIosAudioOnce, { once: true, passive: true });
+    document.body.addEventListener('click', unlockIosAudioOnce, { once: true, passive: true });
 
     document.body.addEventListener('click', async (e) => {
       markUserActive();
@@ -3590,9 +4160,55 @@
         return;
       }
 
+      const rtBtn = e.target.closest('.routine-step');
+      if (rtBtn) {
+        const step = rtBtn.dataset.routineStep;
+        if (step === 'vocab') openVocabModal();
+        else if (step === 'quiz') openQuizModal();
+        else { $('#chatInput').focus(); showToast('💬 오늘 5턴만 수다 떨면 루틴 완료!'); }
+        return;
+      }
+
+      const tapWord = e.target.closest('.tap-word');
+      if (tapWord && !tapWord.closest('.blind-wrap.blind-hidden')) {
+        openWordLookup(tapWord.dataset.word, tapWord.dataset.ctx);
+        return;
+      }
+
+      const dayBtn = e.target.closest('.btn-start-day');
+      if (dayBtn) {
+        await startCurriculumDay(dayBtn.dataset.day);
+        return;
+      }
+
+      const quizOpt = e.target.closest('.quiz-opt-btn');
+      if (quizOpt && !quizOpt.disabled) {
+        const lang = state.mode === 'opic' ? 'en' : (state.lang || 'ja');
+        const list = QUIZ_BY_LANG[lang] || QUIZ_BY_LANG.ja || [];
+        const q = list[quizCursor % list.length];
+        const isCorrect = quizOpt.dataset.quizCorrect === '1';
+        document.querySelectorAll('#quizOptions .quiz-opt-btn').forEach((b) => {
+          b.disabled = true;
+          if (b.dataset.quizCorrect === '1') b.classList.add('correct');
+        });
+        if (!isCorrect) quizOpt.classList.add('wrong');
+        else {
+          quizCorrectCount += 1;
+          recordTurnForStreak();
+        }
+        markRoutineStep('quiz');
+        $('#quizScoreBadge').textContent = `정답 ${quizCorrectCount}개 · 무음 OK`;
+        const fb = $('#quizFeedback');
+        fb.textContent = `${isCorrect ? '✓ 정답! (+10 XP) ' : '✕ 아쉬워요! '}${q?.explain || ''}`;
+        fb.classList.remove('hidden');
+        $('#btnNextQuiz').classList.remove('hidden');
+        return;
+      }
+
       const sm2Btn = e.target.closest('.sm2-btn');
       if (sm2Btn) {
         vocabCursor += 1;
+        markRoutineStep('vocab');
         renderVocabCard();
         showToast(sm2Btn.dataset.sm2 === 'easy' ? '✓ 완벽! 7일 뒤에 다시 복습해요' : (sm2Btn.dataset.sm2 === 'good' ? '내일 다시 복습할게요' : '10분 뒤에 다시 보여드릴게요'), 1600);
         return;
@@ -3637,6 +4253,7 @@
     loadSavedPhrases();
     loadV2Data();
     renderStreakWidget();
+    renderDailyRoutine();
     renderQuotaWidget();
     setInterval(() => tickStudyTime(10), 10000);
     bind();

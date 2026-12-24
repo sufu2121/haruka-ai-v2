@@ -50,11 +50,41 @@
       </div>
     </header>
 
-    <!-- V2 Today's Vocabulary Mission Strip (Matches Figma Screen 02) -->
-    <div class="mission-strip-wrap">
+    <!-- V2 Today's 3-Min Routine & Vocabulary Mission Strip (Shown in Free Chat) -->
+    <div class="mission-strip-wrap" id="missionStripWrap">
+      <div class="routine-strip" id="dailyRoutineBar" aria-label="오늘의 3분 루틴">
+        <span class="routine-title">🔥 3분 루틴</span>
+        <button class="routine-step" id="rtStepVocab" data-routine-step="vocab" type="button">① 단어</button>
+        <button class="routine-step" id="rtStepQuiz" data-routine-step="quiz" type="button">② 퀴즈</button>
+        <button class="routine-step" id="rtStepChat" data-routine-step="chat" type="button">③ 수다 0/5</button>
+      </div>
       <div class="mission-strip" id="vocabMissionBar">
         <button class="mission-title-btn" id="btnOpenVocabFromBar" type="button">🎯 단어 미션 <strong id="missionProgress">0/3</strong></button>
         <div class="mission-words" id="missionWordsList"></div>
+      </div>
+    </div>
+
+    <!-- In-Mode Control Strip (OPIc Grade / Culture TMI Region — shown only inside those modes) -->
+    <div class="mode-inline-wrap hidden" id="modeInlineStrip">
+      <div class="mode-inline-bar hidden" id="opicInlineBar">
+        <div class="grade-chips" id="opicGradeChips" role="group" aria-label="OPIc 목표 등급">
+          <button class="grade-chip active" data-grade="ALL" type="button">전체</button>
+          <button class="grade-chip" data-grade="IM" type="button">IM</button>
+          <button class="grade-chip" data-grade="IH" type="button">IH</button>
+          <button class="grade-chip" data-grade="AL" type="button">AL</button>
+        </div>
+        <button class="mode-inline-cta" data-mode-action="opic_random" type="button">🎲 기출 출제</button>
+      </div>
+      <div class="mode-inline-bar hidden" id="tmiInlineBar">
+        <div class="grade-chips" id="tmiRegionChips" role="group" aria-label="문화 TMI 국가 선택">
+          <button class="grade-chip active" data-region="ALL" type="button">전체</button>
+          <button class="grade-chip" data-region="jp" type="button">🇯🇵</button>
+          <button class="grade-chip" data-region="us" type="button">🇺🇸</button>
+          <button class="grade-chip" data-region="eu" type="button">🇪🇺</button>
+          <button class="grade-chip" data-region="au" type="button">🇦🇺</button>
+          <button class="grade-chip" data-region="cn" type="button">🇨🇳</button>
+        </div>
+        <button class="mode-inline-cta" data-mode-action="tmi" type="button">🎲 새 TMI</button>
       </div>
     </div>
 
@@ -112,7 +142,10 @@
                   <span id="micStartText">시작</span>
                 </button>
                 <div class="mic-island-expanded" id="micIslandExpanded">
-                  <span class="mic-live-badge" id="micLiveStatus"><span class="rec-dot"></span><span id="micLiveLabel">녹음중</span></span>
+                  <span class="mic-live-badge" id="micLiveStatus">
+                    <span class="mic-wave" id="micWave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+                    <span id="micLiveLabel">녹음중</span>
+                  </span>
                   <button id="btnMicEnd" class="mic-island-end" type="button" title="녹음 종료 및 전송">■ <span id="micEndText">녹음종료</span></button>
                 </div>
               </div>
@@ -206,6 +239,24 @@
             <span class="mode-text"><strong>단어장</strong></span>
             <span class="toss-chev">›</span>
           </button>
+
+          <button class="mode-item toss-item" id="btnOpenCurriculum" type="button">
+            <span class="mode-icon">🗓️</span>
+            <span class="mode-text"><strong>30일 커리큘럼</strong></span>
+            <span class="toss-chev">›</span>
+          </button>
+
+          <button class="mode-item toss-item" id="btnOpenQuiz" type="button">
+            <span class="mode-icon">🚇</span>
+            <span class="mode-text"><strong>지하철 무음 퀴즈</strong></span>
+            <span class="toss-chev">›</span>
+          </button>
+
+          <button class="mode-item toss-item" id="btnOpenPron" type="button">
+            <span class="mode-icon">🎤</span>
+            <span class="mode-text"><strong>발음 정밀 채점</strong></span>
+            <span class="toss-chev">›</span>
+          </button>
         </div>
 
         <hr class="drawer-divider" />
@@ -217,24 +268,11 @@
             <span class="toss-chev">›</span>
           </button>
 
-          <div class="mode-group">
-            <button class="mode-item toss-item" data-mode-action="opic_coach" type="button">
-              <span class="mode-icon">🎯</span>
-              <span class="mode-text"><strong>오픽 코치 모드</strong></span>
-              <span class="toss-chev">›</span>
-            </button>
-            <div class="mode-sub-box">
-              <div class="grade-chips" id="opicGradeChips" role="group" aria-label="OPIc 목표 등급">
-                <button class="grade-chip active" data-grade="ALL" type="button">전체</button>
-                <button class="grade-chip" data-grade="IM" type="button">IM</button>
-                <button class="grade-chip" data-grade="IH" type="button">IH</button>
-                <button class="grade-chip" data-grade="AL" type="button">AL</button>
-              </div>
-              <button class="mode-sub-btn" data-mode-action="opic_random" type="button">
-                🎲 OPIc 기출 랜덤 출제
-              </button>
-            </div>
-          </div>
+          <button class="mode-item toss-item" data-mode-action="opic_coach" type="button">
+            <span class="mode-icon">🎯</span>
+            <span class="mode-text"><strong>오픽 코치 모드</strong></span>
+            <span class="toss-chev">›</span>
+          </button>
 
           <button class="mode-item toss-item" data-mode-action="dating" type="button">
             <span class="mode-icon">💘</span>
@@ -248,26 +286,11 @@
             <span class="toss-chev">›</span>
           </button>
 
-          <div class="mode-group">
-            <button class="mode-item toss-item" data-mode-action="tmi" type="button">
-              <span class="mode-icon">🌍</span>
-              <span class="mode-text"><strong>문화 TMI 모드</strong></span>
-              <span class="toss-chev">›</span>
-            </button>
-            <div class="mode-sub-box">
-              <div class="grade-chips" id="tmiRegionChips" role="group" aria-label="문화 TMI 국가 선택">
-                <button class="grade-chip active" data-region="ALL" type="button">전체</button>
-                <button class="grade-chip" data-region="jp" type="button">🇯🇵</button>
-                <button class="grade-chip" data-region="us" type="button">🇺🇸</button>
-                <button class="grade-chip" data-region="eu" type="button">🇪🇺</button>
-                <button class="grade-chip" data-region="au" type="button">🇦🇺</button>
-                <button class="grade-chip" data-region="cn" type="button">🇨🇳</button>
-              </div>
-              <button class="mode-sub-btn" data-mode-action="tmi" type="button">
-                🎲 문화 TMI 시작
-              </button>
-            </div>
-          </div>
+          <button class="mode-item toss-item" data-mode-action="tmi" type="button">
+            <span class="mode-icon">🌍</span>
+            <span class="mode-text"><strong>문화 TMI 모드</strong></span>
+            <span class="toss-chev">›</span>
+          </button>
 
           <button class="mode-item toss-item" id="btnOpenOnboarding" type="button">
             <span class="mode-icon">🎨</span>
@@ -620,8 +643,11 @@
       <div class="modal-body v2-body">
         <div class="mem-section-label">1층 · 내 고정 프로필 (AI가 항상 기억)</div>
         <div class="mem-profile-form">
-          <input id="inputMemName" class="mem-input" type="text" maxlength="30" placeholder="닉네임 (예: 시월)" />
-          <input id="inputMemGoal" class="mem-input" type="text" maxlength="80" placeholder="직업·목표 (예: 도쿄과학대 준비 중, 일본 여행)" />
+          <input id="inputMemName" class="mem-input" type="text" maxlength="30" placeholder="닉네임 (예: 홍길동)" />
+          <input id="inputMemGoal" class="mem-input" type="text" maxlength="80" placeholder="목표·직업 (예: 영어 공부해서 해외 친구 만들기)" />
+          <input id="inputMemLikes" class="mem-input" type="text" maxlength="80" placeholder="좋아하는 것·취미 (예: 카페 투어, 영화, 여행)" />
+          <input id="inputMemDislikes" class="mem-input" type="text" maxlength="80" placeholder="싫어하는 것·피할 주제 (예: 매운 음식, 무거운 뉴스)" />
+          <textarea id="inputMemNotes" class="mem-input mem-textarea" rows="2" maxlength="160" placeholder="AI가 알면 좋을 추가 정보 (예: 반려견을 키워요 / 틀린 표현은 꼭 부드럽게 짚어줘)"></textarea>
           <button id="btnSaveMemProfile" class="primary-btn small" type="button">프로필 기억 저장</button>
         </div>
         <div class="mem-section-label">내 핵심 취향 (온보딩)</div>
@@ -668,10 +694,106 @@
     </div>
   </div>
 
+  <!-- 30-Day Curriculum Modal -->
+  <div id="curriculumModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="30일 커리큘럼">
+    <div class="modal-card v2-sheet">
+      <div class="modal-head">
+        <h2>🗓️ 30일 실전 커리큘럼</h2>
+        <button id="btnCloseCurriculum" class="close-btn" type="button">✕</button>
+      </div>
+      <div class="modal-body v2-body">
+        <div class="curr-prog-row">
+          <strong id="currProgText">0 / 30일 완료</strong>
+          <span class="v2-pill rose">5개국어 자동 대응</span>
+        </div>
+        <div class="quota-track"><div class="quota-bar" id="currProgBar" style="width:0%"></div></div>
+        <div class="curr-list" id="curriculumList"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Subway Silent 4-Choice Quiz Modal (Zero API Cost!) -->
+  <div id="quizModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="지하철 무음 퀴즈">
+    <div class="modal-card v2-sheet">
+      <div class="modal-head">
+        <h2>🚇 지하철 무음 퀴즈</h2>
+        <button id="btnCloseQuiz" class="close-btn" type="button">✕</button>
+      </div>
+      <div class="modal-body v2-body">
+        <div class="vocab-top-row">
+          <span class="v2-pill rose" id="quizLangBadge">🇯🇵 일본어</span>
+          <span class="v2-pill" id="quizScoreBadge">정답 0개 · 무음 OK</span>
+        </div>
+        <div class="quiz-situation" id="quizSituation"></div>
+        <div class="quiz-options" id="quizOptions"></div>
+        <div class="quiz-feedback hidden" id="quizFeedback"></div>
+        <button id="btnNextQuiz" class="primary-btn full hidden" type="button">다음 문제 →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Phoneme & Prosody Pronunciation Assessment Modal -->
+  <div id="pronModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="발음 정밀 채점">
+    <div class="modal-card v2-sheet">
+      <div class="modal-head">
+        <h2>🎤 발음 정밀 채점</h2>
+        <button id="btnClosePron" class="close-btn" type="button">✕</button>
+      </div>
+      <div class="modal-body v2-body">
+        <div class="vocab-top-row">
+          <span class="v2-pill rose" id="pronLangBadge">🇯🇵 일본어 발음</span>
+          <span class="v2-pill" id="pronQuotaBadge">🔬 정밀 500/500회</span>
+          <button class="v2-pill clickable" id="btnNextPronDrill" type="button">🎲 다른 문장</button>
+        </div>
+        <div class="pron-target-card">
+          <div class="pron-target-text" id="pronTargetText"></div>
+          <div class="vocab-audio-row">
+            <button class="v2-pill rose clickable" id="btnPronListen" type="button">🔊 원어민 듣기</button>
+            <button class="v2-pill clickable" id="btnPronListenSlow" type="button">🐢 0.75x</button>
+          </div>
+        </div>
+        <button id="btnPronRecord" class="primary-btn full" type="button">🎙️ 따라 읽고 발음 채점하기</button>
+        <div class="pron-result hidden" id="pronResultBox">
+          <div class="pron-kpis">
+            <div class="pron-kpi"><span>정확도</span><strong id="pronAcc">-</strong></div>
+            <div class="pron-kpi"><span>유창성</span><strong id="pronFlu">-</strong></div>
+            <div class="pron-kpi"><span>억양</span><strong id="pronPro">-</strong></div>
+          </div>
+          <div class="pron-words" id="pronWordsList"></div>
+          <div class="pron-tip" id="pronTipText"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Instant Word Tap Mini Dictionary Modal -->
+  <div id="wordPopModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="단어 즉석 사전">
+    <div class="modal-card v2-sheet word-pop-card">
+      <div class="modal-head">
+        <h2 id="wordPopTitle">📖 단어 사전</h2>
+        <button id="btnCloseWordPop" class="close-btn" type="button">✕</button>
+      </div>
+      <div class="modal-body v2-body">
+        <div class="word-pop-main" id="wordPopWord"></div>
+        <div class="word-pop-reading" id="wordPopReading">불러오는 중...</div>
+        <div class="word-pop-meaning" id="wordPopMeaning"></div>
+        <div class="vocab-ex-box hidden" id="wordPopExBox">
+          <div class="vocab-ex-main" id="wordPopEx"></div>
+          <div class="vocab-ex-ko" id="wordPopExTr"></div>
+        </div>
+        <div class="vocab-audio-row">
+          <button class="v2-pill rose clickable" id="btnWordPopSpeak" type="button">🔊 듣기</button>
+          <button class="v2-pill clickable" id="btnWordPopSave" type="button">⭐ 내 표현장 저장</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
   <script src="/data/personas.js"></script>
   <script src="/data/vocab-v2.js"></script>
+  <script src="/data/curriculum-quiz-v2.js"></script>
   <script src="/data/i18n-v2.js"></script>
   <script src="/app.js"></script>
 </body>

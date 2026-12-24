@@ -3061,3 +3061,402 @@ body.user-recording .liquid-orb {
   font-size: 0.84rem;
   color: var(--ink);
 }
+
+.mem-textarea {
+  resize: vertical;
+  min-height: 54px;
+  line-height: 1.45;
+}
+
+/* ---------- In-Mode OPIc / Culture TMI Inline Selector Strip ---------- */
+.mode-inline-wrap {
+  max-width: 740px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 6px 16px 2px;
+  flex-shrink: 0;
+}
+
+.mode-inline-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 11px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.045);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mode-inline-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.mode-inline-cta {
+  flex-shrink: 0;
+  border: none;
+  border-radius: 999px;
+  padding: 6px 12px;
+  background: var(--accent);
+  color: #FFFFFF;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 3px 10px rgba(157, 42, 99, 0.22);
+}
+
+.mode-inline-cta:active {
+  transform: scale(0.96);
+}
+
+/* ---------- iOS Safari & Narrow Mobile Polish ---------- */
+@media (max-width: 640px) {
+  .chat-input,
+  .mem-input,
+  .field input[type="password"],
+  .field select {
+    font-size: 16px !important; /* Prevents iOS Safari auto-zoom on focus */
+  }
+  .bottom-dock {
+    padding: 8px 12px calc(12px + env(safe-area-inset-bottom));
+  }
+  .header-left {
+    gap: 4px;
+  }
+  .header-actions {
+    gap: 4px;
+  }
+  .partner-header {
+    gap: 6px;
+  }
+  .partner-btn {
+    padding: 3px 4px 3px 2px;
+  }
+  .icon-btn.lang-pair-btn {
+    padding: 0 7px;
+    font-size: 0.76rem;
+  }
+  .mic-island-start {
+    padding: 0 11px;
+    font-size: 0.78rem;
+  }
+  .mic-btn.reset-btn {
+    padding: 0 9px;
+    font-size: 0.74rem;
+  }
+}
+
+/* ---------- 30-Day Curriculum, Subway 4-Choice Quiz & Pronunciation Scorecard ---------- */
+.curr-prog-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.86rem;
+}
+
+.curr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  max-height: 55vh;
+  overflow-y: auto;
+}
+
+.curr-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+}
+
+.curr-item.done {
+  background: var(--rose-glass);
+  border-color: rgba(157, 42, 99, 0.25);
+}
+
+.curr-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.curr-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.curr-desc {
+  font-size: 0.73rem;
+  color: var(--ink-2);
+  margin-top: 2px;
+}
+
+.quiz-situation {
+  padding: 14px 15px;
+  border-radius: 16px;
+  background: var(--rose-glass);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.quiz-options {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quiz-opt-btn {
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(255, 255, 255, 0.94);
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.12s ease, background 0.14s ease, border-color 0.14s ease;
+}
+
+.quiz-opt-btn:hover:not(:disabled) {
+  background: #FFFFFF;
+  border-color: rgba(157, 42, 99, 0.35);
+}
+
+.quiz-opt-btn.correct {
+  background: rgba(52, 199, 89, 0.16);
+  border-color: #34C759;
+  color: #166534;
+}
+
+.quiz-opt-btn.wrong {
+  background: rgba(255, 59, 48, 0.12);
+  border-color: #FF3B30;
+  color: #991B1B;
+}
+
+.quiz-feedback {
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.86);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+.pron-target-card {
+  padding: 16px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.86);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+}
+
+.pron-target-text {
+  font-size: 1.06rem;
+  font-weight: 700;
+  line-height: 1.55;
+  color: var(--ink);
+}
+
+.pron-result {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pron-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.pron-kpi {
+  background: rgba(255, 255, 255, 0.84);
+  border-radius: 14px;
+  padding: 10px 8px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pron-kpi span {
+  font-size: 0.72rem;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.pron-kpi strong {
+  font-size: 1.2rem;
+  font-weight: 800;
+  color: var(--accent);
+}
+
+.pron-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pron-word-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+
+.pron-word-pill.good {
+  background: rgba(52, 199, 89, 0.16);
+  color: #166534;
+}
+
+.pron-word-pill.mid {
+  background: rgba(255, 149, 0, 0.16);
+  color: #9A3412;
+}
+
+.pron-word-pill.bad {
+  background: rgba(255, 59, 48, 0.15);
+  color: #991B1B;
+}
+
+.pron-tip {
+  padding: 11px 13px;
+  border-radius: 14px;
+  background: var(--rose-glass);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+
+/* ---------- Live 5-Bar Dynamic Island Mic Waveform ---------- */
+.mic-wave {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 16px;
+}
+
+.mic-wave i {
+  display: block;
+  width: 2.5px;
+  height: 5px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #FF7EB3 0%, #FF3B30 100%);
+  transition: height 0.06s ease-out;
+}
+
+.mic-wave.css-fallback i {
+  animation: waveBounce 0.75s ease-in-out infinite;
+}
+.mic-wave.css-fallback i:nth-child(2) { animation-delay: 0.12s; }
+.mic-wave.css-fallback i:nth-child(3) { animation-delay: 0.24s; }
+.mic-wave.css-fallback i:nth-child(4) { animation-delay: 0.16s; }
+.mic-wave.css-fallback i:nth-child(5) { animation-delay: 0.08s; }
+
+@keyframes waveBounce {
+  0%, 100% { height: 4px; }
+  50% { height: 15px; }
+}
+
+/* ---------- Daily 3-Min Routine Strip ---------- */
+.routine-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.92);
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.035);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.routine-strip::-webkit-scrollbar { display: none; }
+
+.routine-title {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--accent);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.routine-step {
+  border: 1px solid rgba(157, 42, 99, 0.14);
+  background: rgba(255, 255, 255, 0.82);
+  color: var(--ink-2);
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-family: inherit;
+  font-size: 0.71rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.routine-step.done {
+  background: rgba(52, 199, 89, 0.15);
+  border-color: rgba(52, 199, 89, 0.4);
+  color: #166534;
+}
+
+/* ---------- Tappable Words in AI Bubbles & Mini Dictionary Modal ---------- */
+.tap-word {
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background 0.12s ease;
+}
+
+.tap-word:hover,
+.tap-word:active {
+  background: rgba(157, 42, 99, 0.14);
+}
+
+.modal-card.word-pop-card {
+  max-width: 340px;
+}
+
+.word-pop-main {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+
+.word-pop-reading {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.word-pop-meaning {
+  font-size: 0.94rem;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.45;
+}

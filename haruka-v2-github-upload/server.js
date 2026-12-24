@@ -22,6 +22,8 @@ const DASHSCOPE_API_KEY = (process.env.DASHSCOPE_API_KEY || '').trim();
 const DASHSCOPE_BASE_URL = (process.env.DASHSCOPE_BASE_URL || 'https://dashscope-intl.aliyuncs.com').trim().replace(/\/+$/, '');
 const GOOGLE_TTS_API_KEY = (process.env.GOOGLE_TTS_API_KEY || '').trim();
 const GROQ_API_KEY = (process.env.GROQ_API_KEY || '').trim();
+const AZURE_SPEECH_KEY = (process.env.AZURE_SPEECH_KEY || '').trim();
+const AZURE_SPEECH_REGION = (process.env.AZURE_SPEECH_REGION || 'koreacentral').trim();
 const ADMIN_PIN = (process.env.ADMIN_PIN || '4123').trim();
 
 // Empirically verified low-latency live models on Google Gemini API
@@ -2372,6 +2374,187 @@ async function handleApi(req, res, parsedUrl) {
       ...next,
       hasApiKey: Boolean(next.apiKey || envConfigured),
       envConfigured
+    });
+  }
+
+  // Instant Mini Dictionary Lookup (Cached, ~0.4s, <90 output tokens!)
+  if (req.method === 'POST' && pathname === '/api/ai/word') {
+    const rl = checkRateLimit(ip, 'word', 60, 60000);
+    if (!rl.allowed) return sendJson(res, 429, { error: '단어 검색 요청이 너무 빠릅니다.' });
+    const body = await readRequestBody(req, 32 * 1024);
+    const { apiKey, savedConfig } = resolveRequestApiKey(body);
+    if (!apiKey) return sendJson(res, 400, { error: 'Gemini API 키가 필요합니다.' });
+    const word = stripControlChars(body.word || '', 60);
+    const context = stripControlChars(body.context || '', 240);
+    if (!word) return sendJson(res, 400, { error: 'word required' });
+    const lang = ['ja', 'en', 'ko', 'zh', 'es'].includes(body.lang) ? body.lang : 'ja';
+    const uiLang = ['ko', 'ja', 'en', 'zh', 'es'].includes(body.uiLang) ? body.uiLang : 'ko';
+    const uiLangNames = { ko: 'Korean', ja: 'Japanese', en: 'English', zh: 'Simplified Chinese', es: 'Spanish' };
+    const preferred = resolveValidModel(body.model || savedConfig.model);
+    const modelChain = [preferred, ...FAST_MODELS].filter((m, idx, arr) => arr.indexOf(m) === idx);
+
+    const wordSchema = {
+      type: 'OBJECT',
+      required: ['reading', 'meaning', 'example', 'exampleTr'],
+      properties: {
+        reading: { type: 'STRING' },
+        meaning: { type: 'STRING' },
+        example: { type: 'STRING' },
+        exampleTr: { type: 'STRING' }
+      }
+    };
+    const { parsedJson } = await callGeminiJsonWithFailover({
+      models: modelChain,
+      systemInstruction: `You are a concise dictionary for ${uiLangNames[lang]} learners whose UI language is ${uiLangNames[uiLang]}.
+Return JSON ONLY for the word/phrase "${word}" (used in sentence: "${context}"):
+- reading: phonetic reading (Hiragana/Pinyin/IPA/Romanization)
+- meaning: crisp meaning in ${uiLangNames[uiLang]} (max 40 chars)
+- example: 1 very short natural ${uiLangNames[lang]} example sentence
+- exampleTr: translation of example in ${uiLangNames[uiLang]}`,
+      contents: [{ role: 'user', parts: [{ text: word }] }],
+      responseSchema: wordSchema,
+      temperature: 0.2,
+      maxOutputTokens: 140,
+      timeoutMs: 6000,
+      apiKey
+    });
+
+    return sendJson(res, 200, {
+      word,
+      reading: String(parsedJson?.reading || '').trim(),
+      meaning: String(parsedJson?.meaning || '').trim(),
+      example: String(parsedJson?.example || '').trim(),
+      exampleTr: String(parsedJson?.exampleTr || '').trim()
+    });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/pronunciation') {
+    const rl = checkRateLimit(ip, 'pron', 20, 60000);
+    if (!rl.allowed) {
+      return sendJson(res, 429, { error: '발음 채점 요청이 너무 빠릅니다. 잠시 후 다시 시도해 주세요.' }, { 'Retry-After': String(rl.retryAfterSec) });
+    }
+    const body = await readRequestBody(req, 6 * 1024 * 1024);
+    const audio = validateAndCleanAudioInput(body.audioBase64, body.audioMimeType);
+    if (!audio) return sendJson(res, 400, { error: '녹음된 오디오가 비어 있습니다.' });
+    const referenceText = stripControlChars(body.referenceText || '', 300);
+    if (!referenceText) return sendJson(res, 400, { error: '목표 문장이 필요합니다.' });
+    const lang = ['ja', 'en', 'ko', 'zh', 'es'].includes(body.lang) ? body.lang : 'ja';
+    const uiLang = ['ko', 'ja', 'en', 'zh', 'es'].includes(body.uiLang) ? body.uiLang : 'ko';
+    const uiLangNames = { ko: 'Korean', ja: 'Japanese', en: 'English', zh: 'Simplified Chinese', es: 'Spanish' };
+    const bcpMap = { ja: 'ja-JP', en: 'en-US', ko: 'ko-KR', zh: 'zh-CN', es: 'es-ES' };
+
+    // 1) Official Microsoft Azure Speech Pronunciation Assessment (Phoneme-level, WAV/PCM input when AZURE_SPEECH_KEY is set)
+    if (AZURE_SPEECH_KEY && audio.mimeType === 'audio/wav') {
+      try {
+        const pronCfg = Buffer.from(JSON.stringify({
+          ReferenceText: referenceText,
+          GradingSystem: 'HundredMark',
+          Granularity: 'Phoneme',
+          Dimension: 'Comprehensive',
+          EnableMiscue: true,
+          EnableProsodyAssessment: true
+        }), 'utf8').toString('base64');
+        const azureUrl = `https://${AZURE_SPEECH_REGION}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=${bcpMap[lang]}&format=detailed`;
+        const azResp = await requestBuffer(azureUrl, {
+          method: 'POST',
+          headers: {
+            'Ocp-Apim-Subscription-Key': AZURE_SPEECH_KEY,
+            'Content-Type': 'audio/wav; codecs=audio/pcm; samplerate=16000',
+            'Pronunciation-Assessment': pronCfg,
+            'Accept': 'application/json'
+          },
+          body: Buffer.from(audio.audioBase64, 'base64'),
+          timeout: 10000
+        });
+        if (azResp.statusCode === 200) {
+          const azJson = JSON.parse(azResp.buffer.toString('utf8'));
+          const best = azJson?.NBest?.[0];
+          const pa = best?.PronunciationAssessment || {};
+          const words = Array.isArray(best?.Words)
+            ? best.Words.map((w) => ({
+                word: String(w.Word || ''),
+                score: Math.round(Number(w.PronunciationAssessment?.AccuracyScore) || 0),
+                issue: String(w.PronunciationAssessment?.ErrorType || 'None') !== 'None' ? String(w.PronunciationAssessment.ErrorType) : ''
+              }))
+            : [];
+          return sendJson(res, 200, {
+            engine: 'azure-phoneme',
+            accuracy: Math.round(Number(pa.AccuracyScore) || 0),
+            fluency: Math.round(Number(pa.FluencyScore) || 0),
+            prosody: Math.round(Number(pa.ProsodyScore || pa.PronScore) || 0),
+            words,
+            tip: words.some((w) => w.score < 75)
+              ? '빨간색/주황색으로 표시된 단어를 천천히 또박또박 다시 발음해 보세요!'
+              : '아주 정확한 원어민급 발음이에요! 이 억양 그대로 유지해 보세요.'
+          });
+        }
+      } catch (err) {
+        console.error('[Azure Pronunciation fallback]:', err.message);
+      }
+    }
+
+    // 2) Gemini Native Audio Phoneme & Prosody Coach (0.35원/턴 · works with any browser audio/webm or audio/mp4!)
+    const { apiKey, savedConfig } = resolveRequestApiKey(body);
+    if (!apiKey) {
+      return sendJson(res, 400, { error: 'Gemini API 키가 필요합니다.' });
+    }
+    const preferred = resolveValidModel(body.model || savedConfig.model);
+    const modelChain = [preferred, ...FAST_MODELS].filter((m, idx, arr) => arr.indexOf(m) === idx);
+    const pronSchema = {
+      type: 'OBJECT',
+      required: ['accuracy', 'fluency', 'prosody', 'words', 'tip'],
+      properties: {
+        accuracy: { type: 'NUMBER' },
+        fluency: { type: 'NUMBER' },
+        prosody: { type: 'NUMBER' },
+        words: {
+          type: 'ARRAY',
+          items: {
+            type: 'OBJECT',
+            required: ['word', 'score', 'issue'],
+            properties: {
+              word: { type: 'STRING' },
+              score: { type: 'NUMBER' },
+              issue: { type: 'STRING' }
+            }
+          }
+        },
+        tip: { type: 'STRING' }
+      }
+    };
+    const pronInstruction = `You are a strict native ${uiLangNames[lang]} pronunciation & phonetics coach.
+Listen carefully to the user's audio reading the target sentence: "${referenceText}".
+Score honestly (0 to 100):
+- accuracy: phoneme & pronunciation precision
+- fluency: natural pacing and smoothness
+- prosody: pitch accent / stress / intonation
+- words: array splitting the target sentence into key words/chunks, each with { word, score (0-100), issue (concise phoneme tip in ${uiLangNames[uiLang]} if score < 80, else "") }.
+- tip: 1-2 crisp sentences in ${uiLangNames[uiLang]} giving concrete tongue/mouth/intonation advice.`;
+
+    const { parsedJson } = await callGeminiJsonWithFailover({
+      models: modelChain,
+      systemInstruction: pronInstruction,
+      contents: [{
+        role: 'user',
+        parts: [
+          { inlineData: { mimeType: audio.mimeType, data: audio.audioBase64 } },
+          { text: `Evaluate my pronunciation of: "${referenceText}"` }
+        ]
+      }],
+      responseSchema: pronSchema,
+      temperature: 0.25,
+      maxOutputTokens: 420,
+      timeoutMs: 11000,
+      apiKey
+    });
+
+    return sendJson(res, 200, {
+      engine: 'gemini-audio-coach',
+      accuracy: Math.max(0, Math.min(100, Math.round(Number(parsedJson?.accuracy) || 75))),
+      fluency: Math.max(0, Math.min(100, Math.round(Number(parsedJson?.fluency) || 75))),
+      prosody: Math.max(0, Math.min(100, Math.round(Number(parsedJson?.prosody) || 75))),
+      words: Array.isArray(parsedJson?.words) ? parsedJson.words.slice(0, 24) : [],
+      tip: String(parsedJson?.tip || '').trim()
     });
   }
 
