@@ -4262,20 +4262,7 @@
     if (adminPanel) adminPanel.classList.add('hidden');
     const pinInp = $('#inputAdminPin');
     if (pinInp) pinInp.value = '';
-    $('#toggleVoicevox').checked = config.voicevoxEnabled !== false;
-    const vvSec = $('#voicevoxSection');
-    if (vvSec) vvSec.classList.toggle('hidden', Boolean(config.isCloud));
     $('#settingsModal').classList.remove('hidden');
-
-    if (!config.isCloud) {
-      try {
-        const resp = await fetch('/api/voicevox/status');
-        const d = await resp.json();
-        $('#vvStatus').textContent = d.available
-          ? `✅ VOICEVOX 연결됨 (${d.speakers.length}개 성우)`
-          : 'VOICEVOX가 꺼져 있으면 기본 일본어 음성을 즉시 사용해요.';
-      } catch (_) {}
-    }
   }
 
   function closeSettings() {
@@ -4316,7 +4303,6 @@
     config.apiKey = $('#inputApiKey').value.trim();
     config.model = VALID_MODELS.includes($('#selectModel').value) ? $('#selectModel').value : VALID_MODELS[0];
     config.speechRate = Math.min(1.6, Math.max(0.75, Number($('#rangeSpeed').value) || 1.15));
-    config.voicevoxEnabled = $('#toggleVoicevox').checked;
     config.hasApiKey = Boolean(config.apiKey);
     writeLocalJson(LS_CONFIG_KEY, config);
 
