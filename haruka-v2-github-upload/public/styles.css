@@ -1,17 +1,19 @@
 :root {
   --ui-scale: 0.85;
   --bg: #FDF7FA;
-  --surface: rgba(255, 255, 255, 0.72);
+  --surface: rgba(255, 255, 255, 0.74);
   --ink: #1D1D1F;
-  --ink-2: #63636A;
-  --ink-3: #9C9CA4;
+  --ink-2: #52525C;
+  --ink-3: #6B6B76;
   --accent: #9D2A63;
   --accent-soft: rgba(157, 42, 99, 0.11);
   --rose-glass: rgba(255, 236, 245, 0.8);
-  --line: rgba(157, 42, 99, 0.08);
-  --green: #24A148;
-  --amber: #FF9500;
-  --red: #FF3B30;
+  --line: rgba(157, 42, 99, 0.09);
+  --green: #1E8E3E;
+  --amber: #D97706;
+  --red: #DC2626;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --focus-ring: 0 0 0 3px rgba(157, 42, 99, 0.22);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -5106,4 +5108,116 @@ html[data-theme="midnight"] .audio-ctrl-wrap.inline-ai-island .audio-ctrl-pill {
   background: linear-gradient(135deg, rgba(30, 41, 59, 0.92) 0%, rgba(15, 23, 42, 0.92) 100%) !important;
   border-color: rgba(125, 211, 252, 0.28) !important;
   color: #F1F5F9 !important;
+}
+
+/* =========================================================
+   Gemini Frontend Design Polish (Sakura Pearl & Midnight)
+   ========================================================= */
+
+html[data-theme="midnight"] {
+  --focus-ring: 0 0 0 3px rgba(125, 211, 252, 0.28);
+}
+
+/* Tabular numerals for all live counters, scores, quotas, and speed values */
+#streakMain,
+#streakSub,
+#quotaDayPct,
+#quotaMonthPct,
+#quotaDaySub,
+#quotaMonthSub,
+#speedVal,
+.phrase-count-badge,
+.score-badge,
+.fluency-score,
+.report-stat-val,
+.vocab-stat-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Optimal prose reading measure for conversation & coaching copy */
+.ai-jp,
+.ai-ko,
+.check-reason {
+  max-width: 65ch;
+}
+
+/* Crisp pinpoint feedback card hierarchy in both Light & Midnight themes */
+.check-card {
+  border-left: 3px solid rgba(157, 42, 99, 0.36);
+}
+
+html[data-theme="midnight"] .check-card {
+  border-left-color: rgba(125, 211, 252, 0.45);
+}
+
+.fix-before {
+  color: #B42318;
+  background: rgba(220, 38, 38, 0.1);
+}
+
+.fix-after {
+  color: #0F5132;
+  background: rgba(30, 142, 62, 0.14);
+}
+
+html[data-theme="midnight"] .fix-before {
+  color: #FCA5A5;
+  background: rgba(239, 68, 68, 0.18);
+}
+
+html[data-theme="midnight"] .fix-after {
+  color: #86EFAC;
+  background: rgba(34, 197, 94, 0.18);
+}
+
+/* Refined composer focus & tactile button feedback */
+.input-pill {
+  transition: border-color 0.18s var(--ease-out), box-shadow 0.2s var(--ease-out), background-color 0.18s var(--ease-out);
+}
+
+.input-pill:focus-within {
+  border-color: rgba(157, 42, 99, 0.42);
+  box-shadow: 0 10px 28px rgba(157, 42, 99, 0.12), var(--focus-ring);
+}
+
+html[data-theme="midnight"] .input-pill:focus-within {
+  border-color: rgba(125, 211, 252, 0.48);
+  box-shadow: 0 10px 28px rgba(56, 189, 248, 0.14), var(--focus-ring);
+}
+
+.quiet-btn {
+  transition: background-color 0.16s var(--ease-out), color 0.16s var(--ease-out), transform 0.14s var(--ease-out);
+}
+
+.quiet-btn:active {
+  transform: scale(0.95);
+}
+
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* Respect reduced-motion preferences (ensures masked text stays fully visible) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .msg:last-child .ai-jp,
+  .msg:last-child .ai-reading,
+  .msg:last-child .ai-ko,
+  .msg:last-child .user-bubble > div:first-child {
+    -webkit-mask-image: none !important;
+    mask-image: none !important;
+    opacity: 1 !important;
+  }
 }
