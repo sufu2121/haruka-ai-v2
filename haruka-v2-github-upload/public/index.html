@@ -190,11 +190,20 @@
       </div>
 
       <div class="drawer-body">
-        <!-- Ultra-slim 1-line horizontal streak & weekly study time bar -->
+        <!-- Streak & weekly study time bar + 3-Min Routine right below it -->
         <div class="streak-card slim-streak" id="streakCard">
           <span class="slim-streak-left">🔥 <strong id="streakMain">0일 연속</strong></span>
           <span class="slim-streak-right" id="streakSub">오늘 0 / 10턴 · 이번 주 0분</span>
           <svg class="hidden" viewBox="0 0 40 40" aria-hidden="true"><circle id="streakRingFill" cx="20" cy="20" r="16"></circle></svg>
+        </div>
+
+        <div class="drawer-routine-card" id="dailyRoutineBar" aria-label="오늘의 3분 루틴">
+          <div class="drawer-routine-head">🔥 오늘의 3분 루틴</div>
+          <div class="routine-steps-row">
+            <button class="routine-step" id="rtStepVocab" data-routine-step="vocab" type="button">① 단어</button>
+            <button class="routine-step" id="rtStepQuiz" data-routine-step="quiz" type="button">② 퀴즈</button>
+            <button class="routine-step" id="rtStepChat" data-routine-step="chat" type="button">③ 수다 0/5</button>
+          </div>
         </div>
 
         <!-- Group 1 (TOP): Conversation Modes -->
@@ -251,15 +260,6 @@
             <span class="mode-text"><strong>저장된 표현장 <span class="phrase-count-badge" id="phraseCountBadge">0</span></strong></span>
             <span class="toss-chev">›</span>
           </button>
-
-          <div class="drawer-routine-card" id="dailyRoutineBar" aria-label="오늘의 3분 루틴">
-            <div class="drawer-routine-head">🔥 오늘의 3분 루틴</div>
-            <div class="routine-steps-row">
-              <button class="routine-step" id="rtStepVocab" data-routine-step="vocab" type="button">① 단어</button>
-              <button class="routine-step" id="rtStepQuiz" data-routine-step="quiz" type="button">② 퀴즈</button>
-              <button class="routine-step" id="rtStepChat" data-routine-step="chat" type="button">③ 수다 0/5</button>
-            </div>
-          </div>
 
           <button class="mode-item toss-item" id="btnOpenDiary" type="button">
             <span class="mode-icon">📔</span>
@@ -504,8 +504,13 @@
           </label>
 
           <label class="switch-row">
-            <span>히라가나 · 발음 읽기 함께 보기</span>
-            <input type="checkbox" class="ios-switch" id="toggleReading" checked />
+            <span>유저 발음 · 읽기 표시</span>
+            <input type="checkbox" class="ios-switch" id="toggleUserReading" />
+          </label>
+
+          <label class="switch-row">
+            <span>AI · 선질문 발음 · 읽기 표시</span>
+            <input type="checkbox" class="ios-switch" id="toggleAiReading" />
           </label>
 
           <label class="switch-row">
@@ -517,14 +522,6 @@
             <span>한국어 해석 함께 보기</span>
             <input type="checkbox" class="ios-switch" id="toggleMeaning" checked />
           </label>
-
-          <div id="voicevoxSection">
-            <label class="switch-row">
-              <span>VOICEVOX 로컬 음성 우선 사용</span>
-              <input type="checkbox" class="ios-switch" id="toggleVoicevox" checked />
-            </label>
-            <div id="vvStatus" class="vv-note"></div>
-          </div>
         </div>
 
         <hr class="settings-divider" />

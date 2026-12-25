@@ -604,7 +604,8 @@
     autoSpeakMigratedV2: true,
     voiceDefaultMigratedV3: true,
     voiceAutoSendMigratedV4: true,
-    showReading: true,
+    showUserReading: false,
+    showAiReading: false,
     showTopicChips: true,
     showMeaning: true,
     blindListening: false,
@@ -1655,7 +1656,8 @@
         state.voiceAutoSend = true;
         state.voiceAutoSendMigratedV4 = true;
       }
-      if (typeof localState.showReading === 'boolean') state.showReading = localState.showReading;
+      if (typeof localState.showUserReading === 'boolean') state.showUserReading = localState.showUserReading;
+    if (typeof localState.showAiReading === 'boolean') state.showAiReading = localState.showAiReading;
       if (typeof localState.showTopicChips === 'boolean') state.showTopicChips = localState.showTopicChips;
       if (typeof localState.showMeaning === 'boolean') state.showMeaning = localState.showMeaning;
       if (typeof localState.blindListening === 'boolean') state.blindListening = localState.blindListening;
@@ -2799,6 +2801,46 @@
     }
   }
 
+  const aiReadingCache = new Map();
+  async function ensureAiReadingForMessage(msg, lang, expectedConvKey) {
+    if (!msg || !msg.jp || msg.reading || msg._readingLoading) return;
+    const text = String(msg.jp).trim().slice(0, 180);
+    const cacheKey = `${lang}:${text}`;
+    if (aiReadingCache.has(cacheKey)) {
+      msg.reading = aiReadingCache.get(cacheKey);
+      if (getActiveConversationKey() === expectedConvKey) renderMessages();
+      return;
+    }
+    msg._readingLoading = true;
+    try {
+      const r = await fetch('/api/ai/word', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          word: text.slice(0, 60),
+          context: text,
+          lang,
+          uiLang: getEffectiveUiLang(),
+          apiKey: config.apiKey || ''
+        })
+      });
+      if (r.ok) {
+        const d = await r.json();
+        const rd = String(d?.reading || '').trim();
+        if (rd) {
+          msg.reading = rd;
+          aiReadingCache.set(cacheKey, rd);
+          if (aiReadingCache.size > 150) aiReadingCache.delete(aiReadingCache.keys().next().value);
+          saveState();
+          if (getActiveConversationKey() === expectedConvKey) renderMessages();
+        }
+      }
+    } catch (_) {
+    } finally {
+      msg._readingLoading = false;
+    }
+  }
+
   function renderMessages() {
     const p = getActivePersonaObj();
     const convKey = getActiveConversationKey();
@@ -2854,8 +2896,8 @@
                     <div class="check-jp">${renderTappableText(chk.naturalJp, effectiveLang, chk.naturalJp)}</div>
                     ${chk.naturalJp ? `<button class="btn-bookmark ${bmSaved ? 'saved' : ''}" data-bm-text="${escapeHtml(chk.naturalJp)}" data-bm-ipa="${escapeHtml(chk.naturalIpa || '')}" data-bm-reading="${escapeHtml(chk.naturalReading || '')}" data-bm-ko="${escapeHtml(chk.naturalKo || '')}" data-bm-lang="${effectiveLang}" data-bm-persona="${escapeHtml(p.name)}" type="button" title="내 표현장에 저장">${bmSaved ? '★' : '☆'}</button>` : ''}
                   </div>
-                  ${chk.naturalIpa ? `<div class="check-ipa">${escapeHtml(chk.naturalIpa)}</div>` : ''}
-                  ${chk.naturalReading ? `<div class="check-reading">${escapeHtml(chk.naturalReading)}</div>` : ''}
+                  ${state.showUserReading && chk.naturalIpa ? `<div class="check-ipa">${escapeHtml(chk.naturalIpa)}</div>` : ''}
+                  ${state.showUserReading && chk.naturalReading ? `<div class="check-reading">${escapeHtml(chk.naturalReading)}</div>` : ''}
                   ${chk.naturalKo ? `<div class="check-ko">${escapeHtml(chk.naturalKo)}</div>` : ''}
                 </div>
               ` : ''}
@@ -2960,8 +3002,8 @@
               <div class="blind-wrap ${isBlurred ? 'blind-hidden' : ''}" data-reveal-key="${escapeHtml(revealKey)}">
                 <div class="blind-text">
                   <div class="ai-jp">${renderTappableText(m.jp, effectiveLang, m.jp)}</div>
-                  ${state.showReading && m.ipa ? `<div class="ai-ipa">${escapeHtml(m.ipa)}</div>` : ''}
-                  ${state.showReading && m.reading ? `<div class="ai-reading">${escapeHtml(m.reading)}</div>` : ''}
+                  ${state.showAiReading && m.ipa ? `<div class="ai-ipa">${escapeHtml(m.ipa)}</div>` : ''}
+                  ${state.showAiReading && m.reading ? `<div class="ai-reading">${escapeHtml(m.reading)}</div>` : ''}
                   ${state.showMeaning && m.ko ? `<div class="ai-ko">${escapeHtml(m.ko)}</div>` : ''}
                   ${!m.ko && m.crisisMission ? `<div style="margin-top:6px;"><button class="crisis-tr-btn" data-toggle-crisis-tr="q_${msgIdx}" type="button">🌐 상황 번역/설명 보기</button><div class="crisis-tr-reveal hidden" id="crisisTr_q_${msgIdx}">${escapeHtml(m.crisisExplainKo || m.crisisMission)}</div></div>` : ''}
                 </div>
@@ -2994,6 +3036,13 @@
       document.querySelector('.app')?.appendChild(activeAudioBar);
     }
     container.innerHTML = html;
+    if (state.showAiReading) {
+      msgs.forEach((m) => {
+        if (m && m.role === 'ai' && m.jp && !m.reading && !m._readingLoading) {
+          ensureAiReadingForMessage(m, effectiveLang, convKey);
+        }
+      });
+    }
     if (lastAudioStateMode === 'playing' || lastAudioStateMode === 'paused') {
       dockAudioIslandToLastAi();
     }
@@ -3117,7 +3166,7 @@
         userSpeakLang: targetMode === 'opic' ? getCertExamLang() : (state.userSpeakLang || targetLang),
         uiLang: getEffectiveUiLang(),
         level: state.level || 'intermediate',
-        includeReading: state.showReading !== false,
+        includeReading: Boolean(state.showAiReading),
         includeSuggestions: state.showTopicChips !== false,
         apiKey: config.apiKey || '',
         model: config.model || VALID_MODELS[0],
@@ -4200,8 +4249,10 @@
     if (vas) vas.checked = Boolean(state.voiceAutoSend);
     const aiv = $('#toggleAiVoice');
     if (aiv) aiv.checked = Boolean(state.useAiVoice);
-    const rd = $('#toggleReading');
-    if (rd) rd.checked = state.showReading !== false;
+    const urd = $('#toggleUserReading');
+    if (urd) urd.checked = Boolean(state.showUserReading);
+    const ard = $('#toggleAiReading');
+    if (ard) ard.checked = Boolean(state.showAiReading);
     const tc = $('#toggleTopicChips');
     if (tc) tc.checked = state.showTopicChips !== false;
     $('#toggleMeaning').checked = Boolean(state.showMeaning);
@@ -4250,8 +4301,10 @@
     if (vas) state.voiceAutoSend = vas.checked;
     const aiv = $('#toggleAiVoice');
     if (aiv) state.useAiVoice = aiv.checked;
-    const rd = $('#toggleReading');
-    if (rd) state.showReading = rd.checked;
+    const urd = $('#toggleUserReading');
+    if (urd) state.showUserReading = urd.checked;
+    const ard = $('#toggleAiReading');
+    if (ard) state.showAiReading = ard.checked;
     const tc = $('#toggleTopicChips');
     if (tc) state.showTopicChips = tc.checked;
     state.autoSpeakMigratedV2 = true;
