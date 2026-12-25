@@ -223,7 +223,7 @@
             <span class="toss-chev">›</span>
           </button>
 
-          <button class="mode-item toss-item" data-mode-action="tmi" type="button">
+          <button class="mode-item toss-item dev-only-menu hidden" data-mode-action="tmi" type="button">
             <span class="mode-icon">🌍</span>
             <span class="mode-text"><strong>문화 TMI 모드</strong></span>
             <span class="toss-chev">›</span>
@@ -267,13 +267,13 @@
             <span class="toss-chev">›</span>
           </button>
 
-          <button class="mode-item toss-item" id="btnOpenCurriculum" type="button">
+          <button class="mode-item toss-item dev-only-menu hidden" id="btnOpenCurriculum" type="button">
             <span class="mode-icon">🗓️</span>
             <span class="mode-text"><strong>30일 커리큘럼</strong></span>
             <span class="toss-chev">›</span>
           </button>
 
-          <button class="mode-item toss-item" id="btnOpenQuiz" type="button">
+          <button class="mode-item toss-item dev-only-menu hidden" id="btnOpenQuiz" type="button">
             <span class="mode-icon">🚇</span>
             <span class="mode-text"><strong>지하철 무음 퀴즈</strong></span>
             <span class="toss-chev">›</span>
@@ -449,12 +449,15 @@
         </div>
 
         <div class="field">
-          <label>리퀴드 글래스 테마</label>
-          <div class="silence-chips" id="themeChips" role="group" aria-label="테마 선택">
+          <label>리퀴드 글래스 테마 (6종)</label>
+          <div class="silence-chips" id="themeChips" role="group" aria-label="테마 선택" style="flex-wrap:wrap;">
             <button class="silence-chip active" data-theme-pref="auto" type="button">자동</button>
-            <button class="silence-chip" data-theme-pref="morning" type="button">🌸 아침</button>
-            <button class="silence-chip" data-theme-pref="sunset" type="button">🌇 노을</button>
-            <button class="silence-chip" data-theme-pref="midnight" type="button">🌙 다크</button>
+            <button class="silence-chip" data-theme-pref="morning" type="button">🌸 오전1</button>
+            <button class="silence-chip" data-theme-pref="morning_blue" type="button">🩵 오전2(블루)</button>
+            <button class="silence-chip" data-theme-pref="sunset" type="button">🍑 석양1</button>
+            <button class="silence-chip" data-theme-pref="sunset_deep" type="button">🌇 석양2(노을)</button>
+            <button class="silence-chip" data-theme-pref="midnight" type="button">🌙 밤1</button>
+            <button class="silence-chip" data-theme-pref="midnight_galaxy" type="button">🌌 밤2(은하수)</button>
           </div>
         </div>
 

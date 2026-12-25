@@ -3114,7 +3114,7 @@
         mode: targetMode,
         certExam: state.certExam || 'opic',
         lang: targetLang,
-        userSpeakLang: targetMode === 'opic' ? 'en' : (state.userSpeakLang || targetLang),
+        userSpeakLang: targetMode === 'opic' ? getCertExamLang() : (state.userSpeakLang || targetLang),
         uiLang: getEffectiveUiLang(),
         level: state.level || 'intermediate',
         includeReading: state.showReading !== false,
@@ -3190,16 +3190,16 @@
           const lines = String(raw || '').split(/\r?\n/);
           for (let li = 0; li < lines.length; li++) {
             const ln = lines[li].trim();
-            if (/^JP\s*:/i.test(ln)) {
-              out.jp = ln.replace(/^JP\s*:\s*/i, '').trim();
+            if (/^(?:REPLY|JP)\s*:/i.test(ln)) {
+              out.jp = ln.replace(/^(?:REPLY|JP)\s*:\s*/i, '').trim();
               if (li < lines.length - 1) out.jpDone = true;
             } else if (/^READING\s*:/i.test(ln)) {
               out.reading = ln.replace(/^READING\s*:\s*/i, '').trim();
               if (out.jp) out.jpDone = true;
-            } else if (/^KO\s*:/i.test(ln)) {
-              out.ko = ln.replace(/^KO\s*:\s*/i, '').trim();
+            } else if (/^(?:TRANSLATION|KO)\s*:/i.test(ln)) {
+              out.ko = ln.replace(/^(?:TRANSLATION|KO)\s*:\s*/i, '').trim();
               if (out.jp) out.jpDone = true;
-            } else if (!out.jp && ln && !/^(JP|READING|KO)\s*:/i.test(ln)) {
+            } else if (!out.jp && ln && !/^(?:REPLY|JP|READING|TRANSLATION|KO)\s*:/i.test(ln)) {
               out.jp = ln;
             }
           }
@@ -4507,27 +4507,6 @@
         });
       });
     }
-    if ($('#btnOpenVocabFromBar')) $('#btnOpenVocabFromBar').addEventListener('click', () => {
-      $('#missionStripWrap')?.classList.remove('expanded');
-      openVocabModal();
-    });
-    // Floating Top-Right Dynamic Island toggle (collapsed by default)
-    const questWrap = $('#missionStripWrap');
-    const questPill = $('#btnQuestIsland');
-    const questBody = $('#questIslandBody');
-    const setQuestOpen = (open) => {
-      if (!questWrap || !questPill || !questBody) return;
-      questWrap.classList.toggle('expanded', open);
-      questPill.setAttribute('aria-expanded', open ? 'true' : 'false');
-      questBody.setAttribute('aria-hidden', open ? 'false' : 'true');
-    };
-    const syncQuestSummary = () => {
-      const sumEl = $('#questIslandSummary');
-      if (!sumEl) return;
-      const rDone = document.querySelectorAll('#dailyRoutineBar .routine-step.done').length;
-      const mTxt = ($('#missionProgress')?.textContent || '0/3').trim();
-      sumEl.textContent = `🔥 ${rDone}/3 · 🎯 ${mTxt}`;
-    };
     if ($('#btnAudioPause')) $('#btnAudioPause').addEventListener('click', togglePauseResumeAudio);
     if ($('#btnAudioStop')) $('#btnAudioStop').addEventListener('click', stopAudio);
     document.querySelectorAll('#enCountryPopover .en-country-opt').forEach((opt) => {
@@ -4558,31 +4537,6 @@
         pop.classList.add('hidden');
       }
     });
-    if (questPill) {
-      questPill.addEventListener('click', (e) => {
-        e.stopPropagation();
-        syncQuestSummary();
-        setQuestOpen(!questWrap.classList.contains('expanded'));
-      });
-    }
-    if ($('#btnCollapseQuestIsland')) {
-      $('#btnCollapseQuestIsland').addEventListener('click', (e) => {
-        e.stopPropagation();
-        setQuestOpen(false);
-      });
-    }
-    document.addEventListener('click', (e) => {
-      if (questWrap && questWrap.classList.contains('expanded') && !questWrap.contains(e.target)) {
-        setQuestOpen(false);
-      }
-    });
-    if ($('#dailyRoutineBar')) {
-      $('#dailyRoutineBar').addEventListener('click', () => setTimeout(() => { syncQuestSummary(); setQuestOpen(false); }, 80));
-    }
-    const questObs = new MutationObserver(syncQuestSummary);
-    if ($('#dailyRoutineBar')) questObs.observe($('#dailyRoutineBar'), { subtree: true, attributes: true, childList: true, characterData: true });
-    if ($('#missionProgress')) questObs.observe($('#missionProgress'), { childList: true, characterData: true, subtree: true });
-    setTimeout(syncQuestSummary, 250);
     // Unified Certification Teacher Mode Exam Selector (OPIc / IELTS / JLPT / HSKK / DELE / TOPIK)
     const CERT_EXAM_META = {
       opic: { lang: 'en', label: '🇺🇸 OPIc 시험관', q: "Let's start your OPIc practice! Tell me about a memorable trip you took recently—who did you go with, and what made it unforgettable?", ko: 'OPIc 실전 연습을 시작할게요! 최근 다녀온 기억에 남는 여행에 대해 누구와 갔고 왜 잊지 못할 경험이었는지 말해 보세요.' },
@@ -4841,14 +4795,6 @@
         }
       });
     });
-    if ($('#btnStartVocabMission')) {
-      $('#btnStartVocabMission').addEventListener('click', () => {
-        stopVocabAutoPlay();
-        $('#vocabModal').classList.add('hidden');
-        renderMissionBar();
-        showToast(`🎯 대화 속에 [${activeMissionWords.join(', ')}] 를 써보세요!`);
-      });
-    }
     if ($('#btnShareReport')) {
       $('#btnShareReport').addEventListener('click', async () => {
         const txt = `🌸 Haruka V2 오늘의 학습 리포트\n• 평균 자연스러움: ${$('#reportAvgScore').textContent}\n• 연속 출석: ${$('#reportStreak').textContent}\n• 오늘의 BEST 표현: ${$('#reportBestJp').textContent}`;
@@ -4906,7 +4852,8 @@
           try { sessionStorage.setItem('haruka_admin_pin', pin); } catch (_) {}
           adminPinRow.classList.add('hidden');
           if (adminSecretPanel) adminSecretPanel.classList.remove('hidden');
-          showToast('🔓 관리자 설정이 잠금 해제되었어요');
+          document.querySelectorAll('.dev-only-menu').forEach((el) => el.classList.remove('hidden'));
+          showToast('🔓 개발자·관리자 모드가 활성화되었어요');
         } catch (_) {
           showToast('서버에 연결할 수 없어요.');
         }
@@ -5389,8 +5336,12 @@
       $('#callOverlay')?.classList.add('hidden');
       window.HarukaUX?.haptic('light');
     };
-    if ($('#btnOpenCallMode')) $('#btnOpenCallMode').addEventListener('click', openCallMode);
     if ($('#btnOpenCallDrawer')) $('#btnOpenCallDrawer').addEventListener('click', openCallMode);
+    try {
+      if (sessionStorage.getItem('haruka_admin_pin')) {
+        document.querySelectorAll('.dev-only-menu').forEach((el) => el.classList.remove('hidden'));
+      }
+    } catch (_) {}
     if ($('#btnCallEnd')) $('#btnCallEnd').addEventListener('click', closeCallMode);
     if ($('#btnCallSubToggle')) {
       $('#btnCallSubToggle').addEventListener('click', () => {

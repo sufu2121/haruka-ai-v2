@@ -49,14 +49,10 @@ const ALLOWED_AUDIO_MIMES = new Set([
   'audio/x-m4a'
 ]);
 
-const DEFAULT_VOICEVOX_URL = 'http://127.0.0.1:50021';
-
 const DEFAULT_CONFIG = {
   apiKey: '',
   model: FAST_MODELS[0],
-  speechRate: 1.0,
-  voicevoxEnabled: true,
-  voicevoxUrl: DEFAULT_VOICEVOX_URL
+  speechRate: 1.0
 };
 
 const MIME_TYPES = {
@@ -670,72 +666,7 @@ function requestBuffer(targetUrl, options = {}, redirectDepth = 0) {
   });
 }
 
-// ---------- VOICEVOX & Parallel Cached TTS Engine ----------
-async function checkVoicevox(baseUrl) {
-  if (IS_CLOUD) {
-    return { available: false, url: '', speakers: [] };
-  }
-  const cleanUrl = sanitizeVoicevoxUrl(baseUrl);
-  try {
-    const resp = await requestBuffer(`${cleanUrl}/speakers`, { method: 'GET', timeout: 900 });
-    if (resp.statusCode !== 200) {
-      voicevoxCircuit.available = false;
-      voicevoxCircuit.checkedAt = Date.now();
-      return { available: false, url: cleanUrl, speakers: [] };
-    }
-    const raw = JSON.parse(resp.buffer.toString('utf8'));
-    const speakers = [];
-    for (const sp of (Array.isArray(raw) ? raw : [])) {
-      for (const st of (sp.styles || [])) {
-        speakers.push({ id: st.id, name: `${sp.name} (${st.name})` });
-      }
-    }
-    voicevoxCircuit.available = true;
-    voicevoxCircuit.checkedAt = Date.now();
-    return { available: true, url: cleanUrl, speakers };
-  } catch (_) {
-    voicevoxCircuit.available = false;
-    voicevoxCircuit.checkedAt = Date.now();
-    return { available: false, url: cleanUrl, speakers: [] };
-  }
-}
-
-async function isVoicevoxReachable(baseUrl) {
-  if (IS_CLOUD) return false;
-  if (
-    voicevoxCircuit.available !== null &&
-    Date.now() - voicevoxCircuit.checkedAt < voicevoxCircuit.ttlMs
-  ) {
-    return voicevoxCircuit.available;
-  }
-  const st = await checkVoicevox(baseUrl);
-  return st.available;
-}
-
-async function synthesizeVoicevox(text, speakerId, speedScale, baseUrl) {
-  const cleanUrl = sanitizeVoicevoxUrl(baseUrl);
-  const sp = Number.isFinite(Number(speakerId)) ? Math.max(0, Math.min(1000, Math.trunc(Number(speakerId)))) : 2;
-  const qResp = await requestBuffer(`${cleanUrl}/audio_query?text=${encodeURIComponent(text)}&speaker=${sp}`, {
-    method: 'POST',
-    timeout: 2500
-  });
-  if (qResp.statusCode !== 200) throw new Error(`VOICEVOX audio_query ${qResp.statusCode}`);
-
-  const queryJson = JSON.parse(qResp.buffer.toString('utf8'));
-  queryJson.speedScale = Math.min(1.6, Math.max(0.7, Number(speedScale) || 1.15));
-
-  const sResp = await requestBuffer(`${cleanUrl}/synthesis?speaker=${sp}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(queryJson),
-    timeout: 12000
-  });
-  if (sResp.statusCode !== 200 || !sResp.buffer || sResp.buffer.length < 200) {
-    throw new Error(`VOICEVOX synthesis ${sResp.statusCode}`);
-  }
-  return sResp.buffer;
-}
-
+// ---------- Parallel Cached TTS Engine ----------
 function splitTtsChunks(text, maxLen = 160) {
   const clean = stripControlChars(text, 600).replace(/\s+/g, ' ');
   if (!clean) return [];
@@ -1419,21 +1350,7 @@ async function handleTTS(req, res, parsedUrl) {
     : (defaultVoiceMap[lang] || 'ja-JP-NanamiNeural');
   // Keep pitchHz at 0 to avoid artificial high-pitched/robotic Vocaloid distortion on Edge Neural voices
   const pitchHz = 0;
-  const { saved } = getEffectiveConfig();
-
-  // 1) Local VOICEVOX (Japanese on desktop PC when running)
-  if (lang === 'ja' && !IS_CLOUD && saved.voicevoxEnabled !== false && await isVoicevoxReachable(saved.voicevoxUrl)) {
-    const vvKey = `vv:${speaker}:${rate.toFixed(2)}:${text}`;
-    try {
-      const wav = await fetchOrCoalesceTts(vvKey, () => synthesizeVoicevox(text, speaker, rate, saved.voicevoxUrl));
-      return sendAudioBuffer(res, wav, 'audio/wav', 'voicevox');
-    } catch (_) {
-      voicevoxCircuit.available = false;
-      voicevoxCircuit.checkedAt = Date.now();
-    }
-  }
-
-  // 2) For Chinese (zh), prefer Alibaba Qwen3-TTS Flash first (100% native Mandarin!)
+  // 1) For Chinese (zh), prefer Alibaba Qwen3-TTS Flash first (100% native Mandarin!)
   const qVoice = pickQwenVoiceFromEdge(edgeVoice, rawQwenVoice);
   const isNativeQwen = Boolean(QWEN_NATIVE_BY_LANG[lang]?.has(qVoice));
   if (lang === 'zh' && DASHSCOPE_API_KEY && isNativeQwen) {
@@ -2644,13 +2561,6 @@ async function handleApi(req, res, parsedUrl) {
     return handleTTS(req, res, parsedUrl);
   }
 
-  if (req.method === 'GET' && pathname === '/api/voicevox/status') {
-    if (IS_CLOUD) return sendJson(res, 200, { available: false, url: '', speakers: [], enabled: false });
-    const { saved } = getEffectiveConfig();
-    const status = await checkVoicevox(saved.voicevoxUrl);
-    return sendJson(res, 200, { ...status, enabled: saved.voicevoxEnabled !== false });
-  }
-
   if (req.method === 'GET' && pathname === '/api/config') {
     if (IS_CLOUD) return sendJson(res, 200, buildCloudConfigPayload());
     const { saved, effectiveKey, envConfigured } = getEffectiveConfig();
@@ -2662,9 +2572,7 @@ async function handleApi(req, res, parsedUrl) {
       groqSttEnabled: Boolean(GROQ_API_KEY),
       qwenTtsEnabled: Boolean(DASHSCOPE_API_KEY),
       model: resolveValidModel(saved.model),
-      speechRate: saved.speechRate,
-      voicevoxEnabled: saved.voicevoxEnabled !== false,
-      voicevoxUrl: saved.voicevoxUrl
+      speechRate: saved.speechRate
     });
   }
 
@@ -2683,14 +2591,9 @@ async function handleApi(req, res, parsedUrl) {
       model: resolveValidModel(body.model || cachedLocalConfig.model),
       speechRate: typeof body.speechRate === 'number' && Number.isFinite(body.speechRate)
         ? Math.min(1.6, Math.max(0.75, Number(body.speechRate)))
-        : cachedLocalConfig.speechRate,
-      voicevoxEnabled: typeof body.voicevoxEnabled === 'boolean' ? body.voicevoxEnabled : cachedLocalConfig.voicevoxEnabled,
-      voicevoxUrl: typeof body.voicevoxUrl === 'string' && body.voicevoxUrl.trim()
-        ? sanitizeVoicevoxUrl(body.voicevoxUrl)
-        : cachedLocalConfig.voicevoxUrl
+        : cachedLocalConfig.speechRate
     };
     cachedLocalConfig = next;
-    voicevoxCircuit.checkedAt = 0;
     await writeJsonFileAsync(CONFIG_FILE, next);
     const envConfigured = Boolean(sanitizeApiKey(process.env.GEMINI_API_KEY));
     return sendJson(res, 200, {
@@ -2795,7 +2698,66 @@ reading (Hiragana/Pinyin/IPA), meaning (<=30 chars in ${uiLangNames[uiLang]}), e
     return sendJson(res, 200, { text, engine: 'groq-whisper-v3-turbo' });
   }
 
-  // Track 1-Stream: Real-Time SSE Streaming AI Reply (~0.35s TTFT + Early-Fire TTS!)
+const CERT_ROLE_MAP = {
+  opic: 'You are Emma, a crisp ACTFL OPIc examiner (IM/IH/AL). React briefly and ask 1 sharp follow-up question.',
+  ielts: 'You are Eleanor, a refined British IELTS Speaking examiner (Band 6-8.5). React concisely and ask 1 Part 1/2/3 follow-up.',
+  jlpt: 'You are Haruka, a strict JLPT N5-N1 speaking & grammar examiner. Respond naturally in Japanese and ask 1 level-appropriate follow-up.',
+  hskk: 'You are Mei, an official HSKK Chinese oral examiner. Respond clearly in Mandarin and ask 1 structured follow-up question.',
+  dele: 'You are Elena, an Instituto Cervantes DELE Spanish oral examiner (A2-C1). Respond formally in Spanish and ask 1 follow-up.',
+  topik: 'You are Seoyeon, a TOPIK Speaking Korean examiner (1-6급). Respond politely in Korean and ask 1 structured follow-up question.'
+};
+const UI_LANG_NAMES = { ko: 'Korean', ja: 'Japanese', en: 'English', zh: 'Simplified Chinese', es: 'Spanish' };
+
+function buildUnifiedReplyContext(body) {
+  const mode = ['free', 'opic', 'crisis', 'tmi', 'dating'].includes(body.mode) ? body.mode : 'free';
+  const rawLang = String(body.lang || 'ja');
+  const lang = ['ja', 'en', 'zh', 'es', 'ko'].includes(rawLang) ? rawLang : (mode === 'opic' ? 'en' : 'ja');
+  const rawUserSpeakLang = String(body.userSpeakLang || lang);
+  const userSpeakLang = ['ja', 'en', 'zh', 'es', 'ko'].includes(rawUserSpeakLang) ? rawUserSpeakLang : lang;
+  const rawUiLang = String(body.uiLang || 'ko');
+  const uiLang = ['ko', 'ja', 'en', 'zh', 'es'].includes(rawUiLang) ? rawUiLang : 'ko';
+  const level = ['beginner', 'intermediate', 'native'].includes(body.level) ? body.level : 'intermediate';
+  const includeReading = body.includeReading !== false;
+  const pName = stripSingleLine(body.persona?.name || 'Haruka', 60);
+  const pRole = stripSingleLine(body.persona?.role || 'Friend', 80);
+  const pStyle = stripSingleLine(body.persona?.speechStyle || 'Natural everyday tone', 200);
+  const memoryContext = stripSingleLine(body.memoryContext || '', 420);
+  const certExam = stripSingleLine(body.certExam || 'opic', 16).toLowerCase();
+  const modeHint = mode === 'opic'
+    ? (CERT_ROLE_MAP[certExam] || CERT_ROLE_MAP.opic)
+    : (mode === 'dating'
+      ? `Blind date roleplay as ${pName} (${pRole}). ${stripControlChars(body.datingContext || '', 220)}`
+      : (mode === 'crisis' && body.crisisContext?.missionKo
+        ? `Crisis roleplay. Stay in character. Mission: ${stripControlChars(body.crisisContext.missionKo, 160)}`
+        : (mode === 'tmi' && body.tmiContext?.titleKo
+          ? `Fun cultural TMI chat about ${stripControlChars(body.tmiContext.titleKo, 70)}.`
+          : `Persona: ${pName} (${pRole}). Style: ${pStyle}.`)));
+  return { mode, lang, userSpeakLang, uiLang, level, includeReading, memoryContext, modeHint };
+}
+
+function isWrongTargetLanguage(text, targetLang) {
+  const s = String(text || '').trim();
+  if (!s) return true;
+  const hasKana = /[\u3040-\u30FF]/.test(s);
+  const hasHangul = /[\uAC00-\uD7A3]/.test(s);
+  const hasHanzi = /[\u4E00-\u9FFF]/.test(s);
+  const hasLatin = /[A-Za-z]/.test(s);
+  if (targetLang === 'en' || targetLang === 'es') {
+    return hasKana || hasHangul || hasHanzi || !hasLatin;
+  }
+  if (targetLang === 'ja') {
+    return hasHangul || (!hasKana && !hasHanzi);
+  }
+  if (targetLang === 'zh') {
+    return hasKana || hasHangul || !hasHanzi;
+  }
+  if (targetLang === 'ko') {
+    return hasKana || !hasHangul;
+  }
+  return false;
+}
+
+  // Track 1-Stream: Real-Time SSE Streaming AI Reply (~0.35s TTFT + Early-Fire TTS + Language Lock!)
   if (req.method === 'POST' && pathname === '/api/ai/reply-stream') {
     const rl = checkRateLimit(ip, 'ai', 40, 60000);
     if (!rl.allowed) {
@@ -2825,51 +2787,18 @@ reading (Hiragana/Pinyin/IPA), meaning (<=30 chars in ${uiLangNames[uiLang]}), e
       return sendJson(res, 429, { error: `오늘의 무료 대화 한도(${DAILY_FREE_TURN_LIMIT}턴)에 도달했어요.` });
     }
 
-    const mode = ['free', 'opic', 'crisis', 'tmi', 'dating'].includes(body.mode) ? body.mode : 'free';
-    const rawLang = String(body.lang || 'ja');
-    const lang = ['ja', 'en', 'zh', 'es', 'ko'].includes(rawLang) ? rawLang : (mode === 'opic' ? 'en' : 'ja');
-    const rawUserSpeakLang = String(body.userSpeakLang || lang);
-    const userSpeakLang = ['ja', 'en', 'zh', 'es', 'ko'].includes(rawUserSpeakLang) ? rawUserSpeakLang : lang;
-    const rawUiLang = String(body.uiLang || 'ko');
-    const uiLang = ['ko', 'ja', 'en', 'zh', 'es'].includes(rawUiLang) ? rawUiLang : 'ko';
-    const level = ['beginner', 'intermediate', 'native'].includes(body.level) ? body.level : 'intermediate';
-    const includeReading = body.includeReading !== false;
+    const { lang, userSpeakLang, uiLang, level, includeReading, memoryContext, modeHint } = buildUnifiedReplyContext(body);
     const model = resolveValidModel(body.model || savedConfig.model);
-
-    const uiLangNames = { ko: 'Korean', ja: 'Japanese', en: 'English', zh: 'Simplified Chinese', es: 'Spanish' };
-    const pName = stripSingleLine(body.persona?.name || 'Haruka', 60);
-    const pRole = stripSingleLine(body.persona?.role || 'Friend', 80);
-    const pStyle = stripSingleLine(body.persona?.speechStyle || 'Natural everyday tone', 200);
-    const memoryContext = stripSingleLine(body.memoryContext || '', 420);
-    const missionWords = Array.isArray(body.missionWords)
-      ? body.missionWords.map((w) => stripControlChars(w, 30)).filter(Boolean).slice(0, 3)
-      : [];
-    const certExam = stripSingleLine(body.certExam || 'opic', 16).toLowerCase();
-    const certRoleMap = {
-      opic: 'You are Emma, an ACTFL OPIc examiner. React briefly and ask 1 sharp follow-up.',
-      ielts: 'You are Eleanor, a British IELTS examiner. React concisely and ask 1 follow-up.',
-      jlpt: 'You are Haruka, a JLPT speaking coach. Reply naturally in Japanese and ask 1 follow-up.',
-      hskk: 'You are Mei, an HSKK Chinese oral examiner. Reply in Mandarin and ask 1 follow-up.',
-      dele: 'You are Elena, a DELE Spanish examiner. Reply in Spanish and ask 1 follow-up.',
-      topik: 'You are Seoyeon, a TOPIK Korean examiner. Reply politely in Korean and ask 1 follow-up.'
-    };
-    const modeHint = mode === 'opic'
-      ? (certRoleMap[certExam] || certRoleMap.opic)
-      : (mode === 'dating'
-        ? `Blind date roleplay as ${pName} (${pRole}). ${stripControlChars(body.datingContext || '', 220)}`
-        : (mode === 'crisis' && body.crisisContext?.missionKo
-          ? `Crisis roleplay. Stay in character. Mission: ${stripControlChars(body.crisisContext.missionKo, 160)}`
-          : (mode === 'tmi' && body.tmiContext?.titleKo
-            ? `Fun cultural TMI chat about ${stripControlChars(body.tmiContext.titleKo, 70)}.`
-            : `Persona: ${pName} (${pRole}). Style: ${pStyle}.`)));
+    const uiLangNames = UI_LANG_NAMES;
 
     const readingLine = includeReading
-      ? `READING: <${lang === 'ja' ? 'Hiragana' : (lang === 'zh' ? 'Pinyin' : (lang === 'ko' ? 'Romanization' : `phonetic reading in ${uiLangNames[uiLang]}`))}>\n`
+      ? `READING: <${lang === 'ja' ? 'Hiragana reading of REPLY' : (lang === 'zh' ? 'Pinyin with tone marks of REPLY' : (lang === 'ko' ? 'Romanization of REPLY' : `Korean phonetic pronunciation of REPLY in ${uiLangNames[uiLang]}`))}>\n`
       : '';
-    const systemInstruction = `Reply naturally like a real human in ${uiLangNames[lang]} (1-2 short conversational sentences, level: ${level}). ${modeHint} Keep PG-13. User speaks ${uiLangNames[userSpeakLang]}.${memoryContext ? ` Facts: ${memoryContext}` : ''}${missionWords.length ? ` Encourage: ${missionWords.join(', ')}` : ''}
+    const langLockRule = `CRITICAL LANGUAGE LOCK: REPLY MUST BE WRITTEN 100% IN ${uiLangNames[lang].toUpperCase()} ONLY. NEVER output Japanese, Korean, or Chinese in REPLY unless the target language is that language.`;
+    const systemInstruction = `Reply naturally like a real human in ${uiLangNames[lang]} (1-2 short conversational sentences, level: ${level}). ${modeHint} ${langLockRule} Keep PG-13. User speaks ${uiLangNames[userSpeakLang]}.${memoryContext ? ` Facts: ${memoryContext}` : ''}
 OUTPUT EXACTLY IN THESE LABELED LINES (no markdown, no extra text):
-JP: <your natural reply in ${uiLangNames[lang]}>
-${readingLine}KO: <natural translation in ${uiLangNames[uiLang]}>`;
+REPLY: <your natural reply strictly in ${uiLangNames[lang]}>
+${readingLine}TRANSLATION: <natural translation of REPLY in ${uiLangNames[uiLang]}>`;
 
     const contents = buildGeminiContents(body.history, rawMsg, null);
     const generationConfig = { temperature: 0.7, maxOutputTokens: 280 };
@@ -2912,8 +2841,12 @@ ${readingLine}KO: <natural translation in ${uiLangNames[uiLang]}>`;
       }
       let sseBuf = '';
       let usage = null;
+      let streamAcc = '';
+      let langChecked = false;
+      let langRejected = false;
       upRes.setEncoding('utf8');
       upRes.on('data', (chunk) => {
+        if (langRejected) return;
         sseBuf += chunk;
         const frames = sseBuf.split(/\r?\n\r?\n/);
         sseBuf = frames.pop() || '';
@@ -2933,13 +2866,41 @@ ${readingLine}KO: <natural translation in ${uiLangNames[uiLang]}>`;
               };
             }
             if (delta && !res.writableEnded) {
+              streamAcc += delta;
+              if (!langChecked) {
+                const mReply = streamAcc.match(/(?:^|\n)(?:REPLY|JP)\s*:\s*([^\n]+)/i);
+                const sample = mReply ? mReply[1].trim() : '';
+                if (sample.length >= 8 || (sample.length >= 3 && /\n/.test(streamAcc.slice(streamAcc.indexOf(sample))))) {
+                  langChecked = true;
+                  if (isWrongTargetLanguage(sample, lang)) {
+                    langRejected = true;
+                    console.warn(`[LangGuard] Stream language mismatch for lang=${lang}: "${sample.slice(0, 30)}" -> triggering fallback`);
+                    res.write(`data: ${JSON.stringify({ error: 'LANG_MISMATCH', fallback: true })}\n\n`);
+                    res.end();
+                    if (!upReq.destroyed) upReq.destroy();
+                    return;
+                  }
+                  res.write(`data: ${JSON.stringify({ delta: streamAcc })}\n\n`);
+                  continue;
+                }
+                continue;
+              }
               res.write(`data: ${JSON.stringify({ delta })}\n\n`);
             }
           } catch (_) {}
         }
       });
       upRes.on('end', () => {
-        if (!res.writableEnded) {
+        if (!res.writableEnded && !langRejected) {
+          if (!langChecked && streamAcc) {
+            const mReply = streamAcc.match(/(?:^|\n)(?:REPLY|JP)\s*:\s*([^\n]+)/i);
+            const sample = mReply ? mReply[1].trim() : streamAcc.trim();
+            if (isWrongTargetLanguage(sample, lang)) {
+              res.write(`data: ${JSON.stringify({ error: 'LANG_MISMATCH', fallback: true })}\n\n`);
+              return res.end();
+            }
+            res.write(`data: ${JSON.stringify({ delta: streamAcc })}\n\n`);
+          }
           res.write(`data: ${JSON.stringify({ done: true, modelUsed: model, tokenUsage: usage })}\n\n`);
           res.end();
         }
@@ -3003,55 +2964,21 @@ ${readingLine}KO: <natural translation in ${uiLangNames[uiLang]}>`;
       return sendJson(res, 429, { error: `오늘의 무료 대화 한도(${DAILY_FREE_TURN_LIMIT}턴)에 도달했어요. 내일 다시 이용하거나 본인 API 키를 연결해 주세요.` });
     }
 
-    const mode = ['free', 'opic', 'crisis', 'tmi', 'dating'].includes(body.mode) ? body.mode : 'free';
-    const rawLang = String(body.lang || 'ja');
-    const lang = ['ja', 'en', 'zh', 'es', 'ko'].includes(rawLang) ? rawLang : (mode === 'opic' ? 'en' : 'ja');
-    const rawUserSpeakLang = String(body.userSpeakLang || lang);
-    const userSpeakLang = ['ja', 'en', 'zh', 'es', 'ko'].includes(rawUserSpeakLang) ? rawUserSpeakLang : lang;
-    const rawUiLang = String(body.uiLang || 'ko');
-    const uiLang = ['ko', 'ja', 'en', 'zh', 'es'].includes(rawUiLang) ? rawUiLang : 'ko';
-    const level = ['beginner', 'intermediate', 'native'].includes(body.level) ? body.level : 'intermediate';
-    const includeReading = body.includeReading !== false;
+    const { lang, userSpeakLang, uiLang, level, includeReading, memoryContext, modeHint } = buildUnifiedReplyContext(body);
     const preferred = resolveValidModel(body.model || savedConfig.model);
     const modelChain = [preferred, ...FAST_MODELS].filter((m, idx, arr) => arr.indexOf(m) === idx);
     const attempts = modelChain.slice(0, 3);
+    const uiLangNames = UI_LANG_NAMES;
 
-    const uiLangNames = { ko: 'Korean', ja: 'Japanese', en: 'English', zh: 'Simplified Chinese', es: 'Spanish' };
-    const pName = stripSingleLine(body.persona?.name || 'Haruka', 60);
-    const pRole = stripSingleLine(body.persona?.role || 'Friend', 80);
-    const pStyle = stripSingleLine(body.persona?.speechStyle || 'Natural everyday tone', 200);
-    const memoryContext = stripSingleLine(body.memoryContext || '', 420);
-    const missionWords = Array.isArray(body.missionWords)
-      ? body.missionWords.map((w) => stripControlChars(w, 30)).filter(Boolean).slice(0, 3)
-      : [];
-
-    const certExam = stripSingleLine(body.certExam || 'opic', 16).toLowerCase();
-    const certRoleMap = {
-      opic: 'You are Emma, a crisp ACTFL OPIc examiner (IM/IH/AL). React briefly and ask 1 sharp follow-up question.',
-      ielts: 'You are Eleanor, a refined British IELTS Speaking examiner (Band 6-8.5). React concisely and ask 1 Part 1/2/3 follow-up.',
-      jlpt: 'You are Haruka, a strict JLPT N5-N1 speaking & grammar examiner. Respond naturally in Japanese and ask 1 level-appropriate follow-up.',
-      hskk: 'You are Mei, an official HSKK Chinese oral examiner. Respond clearly in Mandarin and ask 1 structured follow-up question.',
-      dele: 'You are Elena, an Instituto Cervantes DELE Spanish oral examiner (A2-C1). Respond formally in Spanish and ask 1 follow-up.',
-      topik: 'You are Seoyeon, a TOPIK Speaking Korean examiner (1-6급). Respond politely in Korean and ask 1 structured follow-up question.'
-    };
-    const modeHint = mode === 'opic'
-      ? (certRoleMap[certExam] || certRoleMap.opic)
-      : (mode === 'dating'
-        ? `Visual-novel blind date roleplay! You are ${pName} (${pRole}). ${stripControlChars(body.datingContext || 'Warm, slightly shy, charming first blind date at a cozy cafe.', 260)} React emotionally and romantically/playfully like a real first date!`
-        : (mode === 'crisis' && body.crisisContext?.missionKo
-          ? `Crisis roleplay (${body.crisisContext.category || 'everyday'}). Stay in character. User mission: ${stripControlChars(body.crisisContext.missionKo, 180)}`
-          : (mode === 'tmi' && body.tmiContext?.titleKo
-            ? `Fun cultural TMI banter about ${stripControlChars(body.tmiContext.countryKo || '', 40)} - ${stripControlChars(body.tmiContext.titleKo, 80)}.`
-            : `Persona: ${pName} (${pRole}). Style: ${pStyle}.`)));
-
-    const systemInstruction = `Reply naturally like a real human in ${uiLangNames[lang]} (1-2 short conversational sentences, level: ${level}). ${modeHint}
+    const langLockFast = `CRITICAL LANGUAGE LOCK: reply.targetText MUST be written 100% in ${uiLangNames[lang].toUpperCase()} ONLY. NEVER output Japanese/Korean/Chinese in targetText unless ${uiLangNames[lang]} is that language.`;
+    const systemInstruction = `Reply naturally like a real human in ${uiLangNames[lang]} (1-2 short conversational sentences, level: ${level}). ${modeHint} ${langLockFast}
 Keep PG-13. User speaks ${uiLangNames[userSpeakLang]}.
-reply.jp: reply in ${uiLangNames[lang]}.
-reply.ko: translation in ${uiLangNames[uiLang]}.${includeReading ? ` reply.reading: ${lang === 'ja' ? 'Hiragana' : (lang === 'ko' ? 'Romanization' : `phonetic in ${uiLangNames[uiLang]}`)}.` : ''}${includeReading && ['en', 'zh', 'es'].includes(lang) ? ` reply.ipa: ${lang === 'zh' ? 'Pinyin' : 'IPA'}.` : ''}
-newMemory: 1 short user fact in ${uiLangNames[uiLang]} or "".${memoryContext ? ` Facts: ${memoryContext}` : ''}${missionWords.length ? ` Encourage: ${missionWords.join(', ')}` : ''}`;
+reply.targetText: reply strictly in ${uiLangNames[lang]}.
+reply.translation: natural translation of targetText in ${uiLangNames[uiLang]}.${includeReading ? ` reply.reading: ${lang === 'ja' ? 'Hiragana of targetText' : (lang === 'ko' ? 'Romanization of targetText' : `phonetic reading of targetText (NOT translation!) in ${uiLangNames[uiLang]}`)}.` : ''}${includeReading && ['en', 'zh', 'es'].includes(lang) ? ` reply.ipa: ${lang === 'zh' ? 'Pinyin of targetText' : 'IPA of targetText (NOT translation!)'}.` : ''}
+newMemory: 1 short user fact in ${uiLangNames[uiLang]} or "".${memoryContext ? ` Facts: ${memoryContext}` : ''}`;
 
-    const replyProps = { jp: { type: 'STRING' }, ko: { type: 'STRING' } };
-    const replyReq = ['jp', 'ko'];
+    const replyProps = { targetText: { type: 'STRING' }, translation: { type: 'STRING' } };
+    const replyReq = ['targetText', 'translation'];
     if (includeReading) {
       replyProps.reading = { type: 'STRING' };
       replyReq.push('reading');
@@ -3086,6 +3013,20 @@ newMemory: 1 short user fact in ${uiLangNames[uiLang]} or "".${memoryContext ? `
         timeoutMs: 6000,
         apiKey
       }));
+      // Automatic 1-shot retry if LLM slipped into the wrong language!
+      if (isWrongTargetLanguage(parsedJson?.reply?.targetText, lang)) {
+        console.warn(`[LangGuard] Fast reply language mismatch for lang=${lang}: "${String(parsedJson?.reply?.targetText || '').slice(0, 30)}" -> auto-retrying`);
+        ({ parsedJson, modelUsed, tokenUsage } = await callGeminiJsonWithFailover({
+          models: attempts,
+          systemInstruction: `${systemInstruction}\nWARNING: Your previous response used the WRONG language. You MUST write reply.targetText STRICTLY in ${uiLangNames[lang].toUpperCase()} ONLY!`,
+          contents,
+          responseSchema: fastSchema,
+          temperature: 0.35,
+          maxOutputTokens: 300,
+          timeoutMs: 6000,
+          apiKey
+        }));
+      }
     } catch (err) {
       if (err?.isSafetyBlocked) {
         return sendJson(res, 200, buildPolicyBlockResponse(rawMsg, 'policy'));
@@ -3094,15 +3035,16 @@ newMemory: 1 short user fact in ${uiLangNames[uiLang]} or "".${memoryContext ? `
     }
 
     const r = parsedJson?.reply || {};
-    if (!String(r.jp || '').trim()) {
+    const finalTarget = String(r.targetText || r.jp || '').trim();
+    if (!finalTarget) {
       return sendJson(res, 502, { error: 'AI 응답이 비어 있습니다. 다시 시도해 주세요.' });
     }
     return sendJson(res, 200, {
       reply: {
-        jp: String(r.jp || '').trim(),
+        jp: finalTarget,
         ipa: String(r.ipa || '').trim(),
         reading: String(r.reading || '').trim(),
-        ko: String(r.ko || '').trim()
+        ko: String(r.translation || r.ko || '').trim()
       },
       newMemory: stripControlChars(parsedJson?.newMemory || '', 120),
       modelUsed,
@@ -3269,11 +3211,11 @@ newMemory: 1 short user fact in ${uiLangNames[uiLang]} or "".${memoryContext ? `
       coachReq.push('suggestions');
     }
 
-    const systemInstruction = `Fast ${uiLangNames[lang]} coach (${mode === 'opic' ? 'OPIc' : pRole}). Return concise JSON:
+    const systemInstruction = `Fast ${uiLangNames[lang]} coach (${mode === 'opic' ? 'OPIc' : pRole}). CRITICAL: check.naturalJp MUST be 100% in ${uiLangNames[lang].toUpperCase()} ONLY (never Japanese unless target is Japanese!). Return concise JSON:
 - check.status: "perfect"|"natural"|"fix", check.score10: 1.0-10.0
 - check.userKo: user meaning in ${uiLangNames[uiLang]}
 - check.naturalJp: best native ${uiLangNames[lang]} phrasing
-- check.naturalReading: phonetic reading${needsIpa ? `, check.naturalIpa: ${lang === 'zh' ? 'Pinyin' : 'IPA'}` : ''}
+- check.naturalReading: phonetic reading of naturalJp${needsIpa ? `, check.naturalIpa: ${lang === 'zh' ? 'Pinyin' : 'IPA'} of naturalJp` : ''}
 - check.naturalKo: meaning in ${uiLangNames[uiLang]}
 - check.fixPoints: 0-2 edits (before->after+short note). [] if perfect
 - check.reasonKo: 1 crisp ${uiLangNames[uiLang]} sentence.${includeSuggestions ? ` suggestions: 2-3 short ${uiLangNames[lang]} follow-ups.` : ''}`;

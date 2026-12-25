@@ -2149,22 +2149,6 @@ html[data-theme="midnight"] .toast {
   }
 }
 
-/* ========== HARUKA V2 FLOATING DYNAMIC ISLAND (CENTER-TOP + SLIDE-UP COLLAPSE) ========== */
-.mission-strip-wrap.quest-island-wrap {
-  position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 54px);
-  left: 50%;
-  right: auto;
-  transform: translateX(-50%);
-  z-index: 45;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 0;
-  pointer-events: none;
-  animation: none;
-}
-
 .chat-scroll {
   overscroll-behavior-y: contain;
 }
@@ -2220,84 +2204,6 @@ html[data-theme="midnight"] .drawer-routine-card {
   border-color: rgba(255, 255, 255, 0.12) !important;
 }
 
-.mission-strip-wrap.quest-island-wrap.expanded {
-  animation: none;
-}
-
-@keyframes islandFloat {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-3.5px); }
-}
-
-.quest-island-pill {
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.94);
-  background: linear-gradient(135deg, rgba(255, 245, 251, 0.88) 0%, rgba(255, 255, 255, 0.84) 100%);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  box-shadow: 0 8px 22px rgba(157, 42, 99, 0.13), 0 1px 4px rgba(15, 23, 42, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.98);
-  font-family: inherit;
-  font-size: 0.72rem;
-  font-weight: 800;
-  color: var(--ink);
-  cursor: pointer;
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.24s ease, background 0.2s ease;
-}
-
-.quest-island-pill:hover {
-  transform: scale(1.03);
-  box-shadow: 0 10px 26px rgba(157, 42, 99, 0.18), inset 0 1px 0 rgba(255, 255, 255, 1);
-}
-
-.quest-island-pill:active {
-  transform: scale(0.97);
-}
-
-.quest-island-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, #F43F5E 0%, #9D2A63 100%);
-  box-shadow: 0 0 8px rgba(244, 63, 94, 0.55);
-  flex-shrink: 0;
-}
-
-.quest-island-chev {
-  font-size: 0.68rem;
-  color: var(--ink-3);
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.quest-island-wrap.expanded .quest-island-chev {
-  transform: rotate(180deg);
-}
-
-.quest-island-body {
-  pointer-events: none;
-  margin-top: 8px;
-  width: min(336px, calc(100vw - 24px));
-  padding: 10px;
-  border-radius: 22px;
-  background: linear-gradient(155deg, rgba(255, 248, 252, 0.94) 0%, rgba(255, 255, 255, 0.90) 100%);
-  backdrop-filter: blur(26px) saturate(170%);
-  -webkit-backdrop-filter: blur(26px) saturate(170%);
-  border: 1px solid rgba(255, 255, 255, 0.96);
-  box-shadow: 0 18px 40px rgba(157, 42, 99, 0.16), 0 4px 12px rgba(15, 23, 42, 0.07), inset 0 1px 0 rgba(255, 255, 255, 1);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  opacity: 0;
-  transform: translateY(-16px) scale(0.88);
-  transform-origin: top center;
-  visibility: hidden;
-  transition: opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1), transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.24s;
-}
-
 .topic-chips,
 .persona-bar {
   -webkit-mask-image: linear-gradient(to right, #000 92%, transparent 100%);
@@ -2306,13 +2212,6 @@ html[data-theme="midnight"] .drawer-routine-card {
 
 .check-example {
   border-radius: 14px !important;
-}
-
-.quest-island-wrap.expanded .quest-island-body {
-  pointer-events: auto;
-  opacity: 1;
-  transform: translateY(0) scale(1);
-  visibility: visible;
 }
 
 .mission-strip {
@@ -2640,27 +2539,6 @@ html[data-theme="midnight"] .drawer-routine-card {
 
 .sm2-btn.green {
   color: var(--green);
-}
-
-.vocab-bridge-card {
-  background: var(--rose-glass);
-  border: 1px solid rgba(255, 255, 255, 0.95);
-  border-radius: 20px;
-  padding: 15px;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.bridge-title {
-  font-size: 0.88rem;
-  font-weight: 800;
-}
-
-.bridge-desc {
-  font-size: 0.78rem;
-  color: var(--ink-2);
-  line-height: 1.45;
 }
 
 /* Report Modal */
@@ -4246,7 +4124,6 @@ html[data-theme="midnight"] .drawer-routine-card {
   line-height: 1.45;
 }
 
-
 /* ============================================================================
  * PART A & B — Apple Spring Physics, Time Themes, 3D Holographic Tilt,
  * Shimmer, Confetti, Photo-Talk, Call Mode, Diary Card, 3-Level Upgrade
@@ -4270,21 +4147,6 @@ html[data-theme="midnight"] .drawer-routine-card {
 @keyframes springBubbleIn {
   0% { opacity: 0; transform: translateY(12px) scale(0.96); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-.persona-pill,
-.mode-inline-cta,
-.primary-btn,
-.icon-btn,
-.photo-talk-btn {
-  transition: transform 0.28s var(--spring-snappy), background 0.18s ease, box-shadow 0.18s ease;
-}
-
-.persona-pill:active,
-.primary-btn:active,
-.icon-btn:active,
-.photo-talk-btn:active {
-  transform: scale(0.92);
 }
 
 /* 2. Time-of-Day Liquid Glass Themes (Morning / Sunset / Midnight Dark) */
@@ -4378,31 +4240,6 @@ html[data-theme="midnight"] .header-name {
 }
 @keyframes shimmerGlide {
   to { background-position-x: -200%; }
-}
-
-/* 6. Photo-Talk Button + Image Thumbnail in Chat */
-.photo-talk-btn {
-  flex-shrink: 0;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  background: linear-gradient(135deg, rgba(224, 242, 254, 0.72), rgba(243, 232, 255, 0.65));
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.88rem;
-  cursor: pointer;
-  padding: 0;
-}
-.chat-photo-thumb {
-  display: block;
-  max-width: 200px;
-  max-height: 160px;
-  border-radius: 14px;
-  object-fit: cover;
-  margin-bottom: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.6);
 }
 
 /* 7. User Bubble Mini Action Row (My Voice Playback + 3-Level Upgrade + WPM Badge) */
@@ -4630,7 +4467,6 @@ html[data-theme="midnight"] .header-name {
 .call-header-btn {
   font-size: 0.92rem;
 }
-
 
 /* ============================================================================
  * UNIFIED LIQUID GLASS OVERLAYS (ZERO GRAY!) + COMPLETE DARK LIQUID MODE
@@ -4862,7 +4698,6 @@ html[data-theme="midnight"] .close-btn {
   color: #94A3B8 !important;
 }
 
-
 /* ============================================================================
  * UNIFIED USER BUBBLE + FLOATING WORD POPOVER + VOICE LINE DIARY + SILKY MOTION
  * ========================================================================== */
@@ -5025,7 +4860,6 @@ html[data-theme="midnight"] .diary-line-row {
   border-color: rgba(255, 255, 255, 0.12) !important;
   color: #F1F5F9 !important;
 }
-
 
 /* ============================================================================
  * APPLE LIQUID GLASS SHELL-FIRST + GRADIENT TEXT WIPE + INLINE AUDIO ISLAND
@@ -5220,4 +5054,171 @@ input:focus-visible {
     mask-image: none !important;
     opacity: 1 !important;
   }
+}
+
+/* ============================================================================
+ * 6-THEME LIQUID GLASS VARIANTS:
+ * morning_blue (Clear Sky Blue), sunset_deep (Deep Twilight), midnight_galaxy (Shooting Stars!)
+ * ========================================================================== */
+
+/* --- 02. 오전 2 · 클리어 스카이 블루 (morning_blue) --- */
+html[data-theme-variant="morning_blue"] {
+  --bg: #F2F8FF;
+  --accent: #2563EB;
+  --accent-soft: rgba(37, 99, 235, 0.11);
+  --line: rgba(37, 99, 235, 0.09);
+}
+html[data-theme-variant="morning_blue"] body {
+  background: linear-gradient(180deg, #F5FAFF 0%, #E7F1FE 55%, #DCEBFE 100%);
+}
+html[data-theme-variant="morning_blue"] .liquid-orb.orb-1 {
+  background: radial-gradient(circle, rgba(147, 197, 253, 0.52) 0%, rgba(219, 234, 254, 0) 70%);
+}
+html[data-theme-variant="morning_blue"] .liquid-orb.orb-2 {
+  background: radial-gradient(circle, rgba(186, 230, 253, 0.56) 0%, rgba(224, 242, 254, 0) 70%);
+}
+html[data-theme-variant="morning_blue"] .liquid-orb.orb-3 {
+  background: radial-gradient(circle, rgba(199, 210, 254, 0.44) 0%, rgba(224, 231, 255, 0) 70%);
+}
+html[data-theme-variant="morning_blue"] .user-bubble {
+  background: linear-gradient(135deg, rgba(219, 238, 255, 0.86) 0%, rgba(206, 228, 254, 0.84) 100%);
+  color: #172554;
+  box-shadow: 0 6px 20px rgba(37, 99, 235, 0.09), inset 0 1.5px 0 rgba(255, 255, 255, 0.98);
+}
+html[data-theme-variant="morning_blue"] .check-card {
+  background: linear-gradient(155deg, rgba(246, 250, 255, 0.92) 0%, rgba(235, 244, 255, 0.88) 100%);
+}
+html[data-theme-variant="morning_blue"] .persona-pill.active,
+html[data-theme-variant="morning_blue"] .cert-scroll-row .grade-chip.active {
+  background: linear-gradient(135deg, rgba(96, 165, 250, 0.9) 0%, rgba(59, 130, 246, 0.94) 100%);
+  color: #FFFFFF;
+}
+html[data-theme-variant="morning_blue"] .input-pill {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.96) 0%, rgba(239, 246, 255, 0.92) 55%, rgba(191, 219, 254, 0.88) 100%);
+}
+html[data-theme-variant="morning_blue"] .send-circle {
+  background: linear-gradient(135deg, rgba(96, 165, 250, 0.95) 0%, rgba(37, 99, 235, 0.98) 100%);
+  box-shadow: 0 5px 15px rgba(37, 99, 235, 0.28), inset 0 1.5px 0 rgba(255, 255, 255, 0.72);
+}
+
+/* --- 04. 석양 2 · 딥 트와일라잇 노을 (sunset_deep) --- */
+html[data-theme-variant="sunset_deep"] {
+  --bg: #FFE6D8;
+  --accent: #E11D48;
+  --accent-soft: rgba(225, 29, 72, 0.12);
+  --line: rgba(225, 29, 72, 0.09);
+}
+html[data-theme-variant="sunset_deep"] body {
+  background: linear-gradient(165deg, #FFE4D4 0%, #FBC2D0 50%, #DAC4F4 100%);
+}
+html[data-theme-variant="sunset_deep"] .liquid-orb.orb-1 {
+  background: radial-gradient(circle, rgba(251, 146, 60, 0.5) 0%, rgba(255, 237, 213, 0) 70%);
+}
+html[data-theme-variant="sunset_deep"] .liquid-orb.orb-2 {
+  background: radial-gradient(circle, rgba(244, 114, 182, 0.48) 0%, rgba(252, 231, 243, 0) 70%);
+}
+html[data-theme-variant="sunset_deep"] .liquid-orb.orb-3 {
+  background: radial-gradient(circle, rgba(167, 139, 250, 0.45) 0%, rgba(237, 233, 254, 0) 70%);
+}
+html[data-theme-variant="sunset_deep"] .user-bubble {
+  background: linear-gradient(135deg, rgba(254, 198, 184, 0.84) 0%, rgba(249, 174, 212, 0.8) 100%);
+  color: #421224;
+}
+html[data-theme-variant="sunset_deep"] .check-card {
+  background: linear-gradient(155deg, rgba(255, 238, 234, 0.9) 0%, rgba(246, 234, 254, 0.88) 100%);
+}
+html[data-theme-variant="sunset_deep"] .persona-pill.active,
+html[data-theme-variant="sunset_deep"] .cert-scroll-row .grade-chip.active {
+  background: linear-gradient(135deg, rgba(251, 113, 133, 0.9) 0%, rgba(234, 88, 12, 0.9) 100%);
+  color: #FFFFFF;
+}
+html[data-theme-variant="sunset_deep"] .input-pill {
+  background: linear-gradient(90deg, rgba(255, 250, 248, 0.95) 0%, rgba(254, 218, 212, 0.9) 58%, rgba(244, 158, 188, 0.9) 100%);
+}
+html[data-theme-variant="sunset_deep"] .send-circle {
+  background: linear-gradient(135deg, rgba(251, 113, 133, 0.95) 0%, rgba(234, 88, 12, 0.95) 100%);
+}
+
+/* --- 06. 밤 2 · 별 떨어지는 은하수 (midnight_galaxy) --- */
+html[data-theme-variant="midnight_galaxy"] {
+  --accent: #C084FC;
+}
+html[data-theme-variant="midnight_galaxy"] body {
+  background: linear-gradient(160deg, #07081A 0%, #161038 52%, #0D1836 100%) !important;
+}
+html[data-theme-variant="midnight_galaxy"] .liquid-orb.orb-1 {
+  background: radial-gradient(circle, rgba(168, 85, 247, 0.34) 0%, rgba(15, 23, 42, 0) 70%);
+}
+html[data-theme-variant="midnight_galaxy"] .liquid-orb.orb-2 {
+  background: radial-gradient(circle, rgba(56, 189, 248, 0.28) 0%, rgba(15, 23, 42, 0) 70%);
+}
+html[data-theme-variant="midnight_galaxy"] .liquid-orb.orb-3 {
+  background: radial-gradient(circle, rgba(244, 114, 182, 0.24) 0%, rgba(15, 23, 42, 0) 70%);
+}
+html[data-theme-variant="midnight_galaxy"] .user-bubble {
+  background: linear-gradient(135deg, rgba(124, 58, 237, 0.78) 0%, rgba(56, 189, 248, 0.74) 100%) !important;
+  border-color: rgba(216, 180, 254, 0.34) !important;
+}
+html[data-theme-variant="midnight_galaxy"] .persona-pill.active,
+html[data-theme-variant="midnight_galaxy"] .send-circle {
+  background: linear-gradient(135deg, #C084FC 0%, #38BDF8 100%) !important;
+  color: #090A1F !important;
+}
+
+/* Twinkling Starfield & Gentle Shooting Stars (0KB Pure GPU CSS) */
+.galaxy-stars-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.g-star {
+  position: absolute;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 0 6px rgba(216, 180, 254, 0.9), 0 0 12px rgba(125, 211, 252, 0.5);
+  animation: starTwinkle 3.2s ease-in-out infinite alternate;
+}
+
+@keyframes starTwinkle {
+  0% { opacity: 0.22; transform: scale(0.8); }
+  100% { opacity: 0.98; transform: scale(1.25); }
+}
+
+.g-shoot {
+  position: absolute;
+  top: 8%;
+  left: 78%;
+  width: 96px;
+  height: 1.6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.95) 0%, rgba(192, 132, 252, 0.55) 45%, rgba(56, 189, 248, 0) 100%);
+  transform: rotate(-32deg);
+  opacity: 0;
+  animation: shootingStar 7.5s ease-in-out infinite;
+}
+
+.g-shoot.s2 {
+  top: 24%;
+  left: 90%;
+  width: 78px;
+  animation-delay: 2.8s;
+  animation-duration: 9.2s;
+}
+
+.g-shoot.s3 {
+  top: 4%;
+  left: 48%;
+  width: 68px;
+  animation-delay: 5.4s;
+  animation-duration: 8.4s;
+}
+
+@keyframes shootingStar {
+  0%, 78% { opacity: 0; transform: translate3d(0, 0, 0) rotate(-32deg); }
+  82% { opacity: 0.95; }
+  94% { opacity: 0; transform: translate3d(-260px, 165px, 0) rotate(-32deg); }
+  100% { opacity: 0; transform: translate3d(-260px, 165px, 0) rotate(-32deg); }
 }

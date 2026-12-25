@@ -144,7 +144,9 @@
     } catch (_) {}
   }
 
-  // 4. Time-of-Day & Manual Liquid Glass Theme
+  // 4. 6-Theme Liquid Glass Engine (Morning 1·2, Sunset 1·2, Night 1·2 + Shooting-Star Galaxy!)
+  const VALID_THEMES = ['auto', 'morning', 'morning_blue', 'sunset', 'sunset_deep', 'midnight', 'midnight_galaxy'];
+
   function resolveThemeMode(pref) {
     if (pref && pref !== 'auto') return pref;
     const h = new Date().getHours();
@@ -153,15 +155,54 @@
     return 'morning';
   }
 
+  function ensureGalaxyStarsLayer(active) {
+    let layer = document.getElementById('galaxyStarsLayer');
+    if (!active) {
+      if (layer) layer.remove();
+      return;
+    }
+    if (layer) return;
+    const stage = document.querySelector('.liquid-bg-stage') || document.body;
+    layer = document.createElement('div');
+    layer.id = 'galaxyStarsLayer';
+    layer.className = 'galaxy-stars-layer';
+    layer.setAttribute('aria-hidden', 'true');
+    // 26 twinkling stars + 3 gentle shooting stars (0KB pure GPU CSS!)
+    let html = '';
+    for (let i = 0; i < 26; i++) {
+      const x = ((i * 37 + 11) % 96) + 2;
+      const y = ((i * 29 + 7) % 88) + 3;
+      const sz = (i % 3 === 0) ? 2.6 : ((i % 2 === 0) ? 1.8 : 1.3);
+      const dur = (2.4 + (i % 5) * 0.7).toFixed(1);
+      const del = ((i % 7) * 0.45).toFixed(2);
+      html += `<span class="g-star" style="left:${x}%;top:${y}%;width:${sz}px;height:${sz}px;animation-duration:${dur}s;animation-delay:${del}s;"></span>`;
+    }
+    html += '<span class="g-shoot s1"></span><span class="g-shoot s2"></span><span class="g-shoot s3"></span>';
+    layer.innerHTML = html;
+    stage.appendChild(layer);
+  }
+
   function applyTheme(pref) {
-    const valid = ['auto', 'morning', 'sunset', 'midnight'].includes(pref) ? pref : 'auto';
+    const valid = VALID_THEMES.includes(pref) ? pref : 'auto';
     try { localStorage.setItem(THEME_KEY, valid); } catch (_) {}
     const resolved = resolveThemeMode(valid);
-    document.documentElement.setAttribute('data-theme', resolved);
+    const isDark = resolved === 'midnight' || resolved === 'midnight_galaxy';
+    document.documentElement.setAttribute('data-theme', isDark ? 'midnight' : resolved);
+    document.documentElement.setAttribute('data-theme-variant', resolved);
     document.documentElement.setAttribute('data-theme-pref', valid);
+    ensureGalaxyStarsLayer(resolved === 'midnight_galaxy');
+
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
-      metaTheme.setAttribute('content', resolved === 'midnight' ? '#0D111A' : (resolved === 'sunset' ? '#FFF4EE' : '#FDF7FA'));
+      const metaColors = {
+        morning: '#FDF7FA',
+        morning_blue: '#F2F8FF',
+        sunset: '#FFF7F0',
+        sunset_deep: '#FFE4D6',
+        midnight: '#0D111A',
+        midnight_galaxy: '#07081A'
+      };
+      metaTheme.setAttribute('content', metaColors[resolved] || '#FDF7FA');
     }
     document.querySelectorAll('#themeChips .silence-chip').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.themePref === valid);
