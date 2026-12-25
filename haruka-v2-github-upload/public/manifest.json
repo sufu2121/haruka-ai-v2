@@ -1,7 +1,7 @@
 {
   "name": "はるか V2 — 5개국어 AI 회화 파트너",
   "short_name": "Haruka V2",
-  "description": "일본어·영어·중국어·스페인어·한국어 46명 원어민 페르소나 AI 회화 & 자격증 코칭",
+  "description": "일본어·영어·중국어·스페인어·한국어 48명 원어민 페르소나 AI 회화 & 자격증 코칭",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait",
@@ -18,7 +18,7 @@
       "src": "/assets/avatars/friend_ren.jpg",
       "sizes": "512x512",
       "type": "image/jpeg",
-      "purpose": "any maskable"
+      "purpose": "maskable"
     }
   ]
 }

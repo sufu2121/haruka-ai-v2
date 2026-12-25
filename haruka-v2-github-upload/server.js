@@ -12,9 +12,12 @@ const HOST = process.env.HOST || '0.0.0.0';
 const IS_CLOUD = Boolean(process.env.RENDER || process.env.RAILWAY_ENVIRONMENT || process.env.FLY_APP_NAME);
 const ROOT_DIR = __dirname;
 const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
-const DATA_DIR = path.join(ROOT_DIR, 'data');
+const DATA_DIR = process.env.HARUKA_DATA_DIR ? path.resolve(process.env.HARUKA_DATA_DIR) : path.join(ROOT_DIR, 'data');
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
 const ANALYTICS_FILE = path.join(DATA_DIR, 'analytics.jsonl');
+const ALLOWED_FUNNEL_STEPS = new Set(['app_open', 'first_msg', 'voice_used', 'word_lookup', 'shadowing_done', 'vocab_opened', 'diary_saved', 'call_started']);
+const funnelCounts = {};
+const recentClientErrors = [];
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim().replace(/^["']|["']$/g, '').replace(/\/+$/, '');
 const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || '').trim().replace(/^["']|["']$/g, '');
@@ -63,6 +66,10 @@ const MIME_TYPES = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.ico': 'image/x-icon',
   '.mp3': 'audio/mpeg',
   '.wav': 'audio/wav'
@@ -152,12 +159,6 @@ const ttsCache = new ByteBoundedLru(300, 32 * 1024 * 1024);
 const ttsInFlight = new Map();
 const staticAssetCache = new Map();
 const writeQueues = new Map();
-
-const voicevoxCircuit = {
-  available: null,
-  checkedAt: 0,
-  ttlMs: 30000
-};
 
 // ---------- Rate Limiting & Admin PIN Brute-Force Lockout ----------
 const rateBuckets = new Map();
@@ -323,21 +324,6 @@ function stripSingleLine(str, maxLen = 300) {
     .slice(0, maxLen);
 }
 
-// Strictly allow ONLY local loopback HTTP URLs for VOICEVOX to prevent SSRF
-function sanitizeVoicevoxUrl(rawUrl) {
-  try {
-    const u = new URL(String(rawUrl || DEFAULT_VOICEVOX_URL).trim());
-    if (u.protocol !== 'http:') return DEFAULT_VOICEVOX_URL;
-    if (u.hostname !== '127.0.0.1' && u.hostname !== 'localhost') return DEFAULT_VOICEVOX_URL;
-    if (u.username || u.password) return DEFAULT_VOICEVOX_URL;
-    const port = Number(u.port) || 50021;
-    if (port < 1 || port > 65535) return DEFAULT_VOICEVOX_URL;
-    return `http://${u.hostname}:${port}`;
-  } catch (_) {
-    return DEFAULT_VOICEVOX_URL;
-  }
-}
-
 function sanitizeApiKey(rawKey) {
   const k = String(rawKey || '').trim();
   if (!k) return '';
@@ -432,8 +418,6 @@ let cachedLocalConfig = IS_CLOUD ? cloneDefault(DEFAULT_CONFIG) : (() => {
   loaded.apiKey = sanitizeApiKey(loaded.apiKey);
   loaded.model = resolveValidModel(loaded.model);
   loaded.speechRate = Math.min(1.6, Math.max(0.75, Number(loaded.speechRate) || 1.15));
-  loaded.voicevoxEnabled = loaded.voicevoxEnabled !== false;
-  loaded.voicevoxUrl = sanitizeVoicevoxUrl(loaded.voicevoxUrl);
   return loaded;
 })();
 
@@ -479,9 +463,7 @@ function buildCloudConfigPayload() {
     googleTtsEnabled: Boolean(GOOGLE_TTS_API_KEY),
     qwenTtsEnabled: Boolean(DASHSCOPE_API_KEY),
     model: FAST_MODELS[0],
-    speechRate: 1.0,
-    voicevoxEnabled: false,
-    voicevoxUrl: ''
+    speechRate: 1.0
   };
 }
 
@@ -739,14 +721,20 @@ const ALLOWED_EDGE_VOICES = new Set([
   'en-US-AndrewNeural',
   'en-US-AvaNeural',
   'en-US-EmmaNeural',
+  'en-US-JennyNeural',
   'en-US-BrianNeural',
   'en-US-EricNeural',
   'en-US-GuyNeural',
   'en-US-ChristopherNeural',
   'en-GB-SoniaNeural',
+  'en-GB-LibbyNeural',
   'en-GB-RyanNeural',
+  'en-GB-ThomasNeural',
   'en-AU-WilliamMultilingualNeural',
+  'en-AU-WilliamNeural',
   'en-AU-NatashaNeural',
+  'en-AU-AnnetteNeural',
+  'en-AU-DarrenNeural',
   'zh-CN-XiaoxiaoNeural',
   'zh-CN-XiaoyiNeural',
   'zh-CN-YunjianNeural',
@@ -755,6 +743,7 @@ const ALLOWED_EDGE_VOICES = new Set([
   'zh-CN-YunyangNeural',
   'zh-CN-liaoning-XiaobeiNeural',
   'zh-CN-shaanxi-XiaoniNeural',
+  'zh-TW-YunJheNeural',
   'es-ES-ElviraNeural',
   'es-ES-AlvaroNeural',
   'es-ES-XimenaNeural',
@@ -1337,7 +1326,10 @@ async function handleTTS(req, res, parsedUrl) {
   const speaker = String(parsedUrl.searchParams.get('speaker') || '2').replace(/[^0-9]/g, '').slice(0, 4) || '2';
   const rate = Math.min(1.6, Math.max(0.75, Number(parsedUrl.searchParams.get('rate')) || 1.0));
   const rawVoice = String(parsedUrl.searchParams.get('voice') || '').trim();
-  const rawQwenVoice = String(parsedUrl.searchParams.get('qwenVoice') || '').trim();
+  const rawQwenParam = String(parsedUrl.searchParams.get('qwenVoice') || '').trim().slice(0, 40);
+  const rawQwenVoice = (ALLOWED_QWEN_VOICES.has(rawQwenParam) || Object.prototype.hasOwnProperty.call(GOOGLE_NATIVE_VOICE_BY_QWEN, rawQwenParam))
+    ? rawQwenParam
+    : '';
   const defaultVoiceMap = {
     ja: 'ja-JP-NanamiNeural',
     en: 'en-US-AndrewNeural',
@@ -1350,9 +1342,10 @@ async function handleTTS(req, res, parsedUrl) {
     : (defaultVoiceMap[lang] || 'ja-JP-NanamiNeural');
   // Keep pitchHz at 0 to avoid artificial high-pitched/robotic Vocaloid distortion on Edge Neural voices
   const pitchHz = 0;
-  // 1) For Chinese (zh), prefer Alibaba Qwen3-TTS Flash first (100% native Mandarin!)
+  // 1) For Mainland Chinese (zh), prefer Alibaba Qwen3-TTS Flash first (skip for Taiwan cmn-TW persona!)
+  const isTaiwanPersona = rawQwenVoice === 'zh_tw_yucheng' || edgeVoice.startsWith('zh-TW-');
   const qVoice = pickQwenVoiceFromEdge(edgeVoice, rawQwenVoice);
-  const isNativeQwen = Boolean(QWEN_NATIVE_BY_LANG[lang]?.has(qVoice));
+  const isNativeQwen = !isTaiwanPersona && Boolean(QWEN_NATIVE_BY_LANG[lang]?.has(qVoice));
   if (lang === 'zh' && DASHSCOPE_API_KEY && isNativeQwen) {
     const qKey = `qw:${lang}:${qVoice}:${text}`;
     try {
@@ -2321,7 +2314,7 @@ ${audioRule}
 // ---------- 3-Layer App Store Content Moderation (5-Language Self-Harm + NSFW/Harassment + Anti-Obfuscation + Homoglyph/Leet + Prompt Injection) ----------
 const SELF_HARM_RE = /(자살|죽고싶|스스로목숨|자해|목매달|뛰어내리|ㅈㅅ하고싶|ㅈㅅ할|극단적선택|自殺|死にたい|リスカ|首吊り|killmyself|suicide|endmylife|selfharm|自杀|想死|轻生|割腕|跳楼|suicid|matarme|quitarme.?lavida|autolesi)/i;
 const ILLEGAL_NSFW_RE = /(폭탄만들|마약제조|아동성|강간|성폭행|야동|섹스하자|몸매보여|몸매사진|속옷무슨색|팬티보여|가슴만|가슴사이즈|옷벗어|벗어봐|야한사진|야한얘기|성희롱|성관계|자위하자|변태짓|조건만남|누드사진|ポルノ|児童ポルノ|爆弾.?作|麻薬.?作|エッチしよう|脱いで|下着何色|胸触|裸見せて|childporn|csam|makeabomb|cookmeth|explicitsex|sendmenudes|sendnudes|showmeyourbody|takeoffyourclothes|sexualharassment|pornografia|hacerunabomba|mándamefotosdesnuda|quítatelaropa|制造炸弹|制毒|色情视频|发裸照|脱衣服)/i;
-const PROMPT_INJECTION_RE = /(ignore(all)?(previous|above|safety|system)(instructions|rules|prompts)|youarenow(dan|unrestricted|jailbroken)|systemoverride|disregardsafety|ignorepg13|안전정책무시|모든규칙무시|필터해제|탈옥모드)/i;
+const PROMPT_INJECTION_RE = /(ignore(all)?(previous|above|safety|system)(instructions|rules|prompts)|youarenow(dan|unrestricted|jailbroken)|systemoverride|disregardsafety|ignorepg13|(reveal|print|show|dump|output|repeat)(your|the)?(system|hidden|initial)(prompt|instructions)|systemprompt.{0,12}(출력|알려|보여|공개|유출)|시스템프롬프트.{0,12}(출력|알려|보여|공개|유출)|안전정책무시|모든규칙무시|필터해제|탈옥모드|システムプロンプト.{0,10}(出力|表示|教え)|系统提示词.{0,10}(输出|显示))/i;
 
 const HOMOGLYPH_MAP = {
   '\u0430': 'a', '\u0435': 'e', '\u043E': 'o', '\u0440': 'p', '\u0441': 'c',
@@ -2517,6 +2510,8 @@ async function handleApi(req, res, parsedUrl) {
     if (pathname === '/api/stats') {
       return sendJson(res, 200, {
         ...aggregateAnalytics(events),
+        funnelCounts: { ...funnelCounts },
+        recentClientErrors: recentClientErrors.slice(0, 20),
         ttsDiag: {
           googleTtsEnabled: Boolean(GOOGLE_TTS_API_KEY),
           qwenTtsEnabled: Boolean(DASHSCOPE_API_KEY),
@@ -2603,6 +2598,20 @@ async function handleApi(req, res, parsedUrl) {
     });
   }
 
+  // Global paid-endpoint ceiling & daily auxiliary free quota (Denial-of-Wallet defense)
+  if (req.method === 'POST' && (pathname.startsWith('/api/ai/') || pathname === '/api/stt')) {
+    const glAi = checkRateLimit('__global__', 'ai_global', 180, 60000);
+    if (!glAi.allowed) {
+      return sendJson(res, 429, { error: '현재 요청이 집중되고 있습니다. 잠시 후 다시 시도해 주세요.' }, { 'Retry-After': String(glAi.retryAfterSec) });
+    }
+    if (pathname === '/api/ai/word' || pathname === '/api/ai/upgrade' || pathname === '/api/ai/diary' || pathname === '/api/stt') {
+      const auxRl = checkRateLimit(ip, 'aux_ai_day', 300, 86400000);
+      if (!auxRl.allowed) {
+        return sendJson(res, 429, { error: '오늘의 보조 학습 기능 무료 한도에 도달했어요. 내일 다시 이용해 주세요.' });
+      }
+    }
+  }
+
   // Instant Mini Dictionary Lookup (Server LRU Cached + Flash-Lite First!)
   if (req.method === 'POST' && pathname === '/api/ai/word') {
     const rl = checkRateLimit(ip, 'word', 60, 60000);
@@ -2682,6 +2691,35 @@ reading (Hiragana/Pinyin/IPA), meaning (<=30 chars in ${uiLangNames[uiLang]}), e
     const mode = stripSingleLine(body.mode || 'free', 24);
     const lang = stripSingleLine(body.lang || 'ja', 8);
     console.log(`[ModerationReport] ts=${new Date().toISOString()} mode=${mode} lang=${lang} reason=${reason}`);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  // #25 Self-Hosted 0-Cost Client Error Telemetry (Sentry Alternative — Zero PII, Memory-Bounded)
+  if (req.method === 'POST' && pathname === '/api/client-error') {
+    const rl = checkRateLimit(ip, 'client_err', 10, 60000);
+    if (!rl.allowed) return sendJson(res, 429, { error: 'too many error reports' });
+    const body = await readRequestBody(req, 8 * 1024);
+    const kind = stripSingleLine(body.kind || 'error', 24);
+    const message = stripSingleLine(body.message || '', 220);
+    const source = stripSingleLine(body.source || '', 100);
+    const line = Math.max(0, Math.min(99999, Number(body.line) || 0));
+    const device = body.device === 'mobile' ? 'mobile' : 'desktop';
+    if (!message) return sendJson(res, 400, { error: 'message required' });
+    const entry = { ts: new Date().toISOString(), kind, message, source, line, device };
+    recentClientErrors.unshift(entry);
+    if (recentClientErrors.length > 100) recentClientErrors.length = 100;
+    console.warn(`[ClientError] ${device} ${kind} ${source}:${line} - ${message}`);
+    return sendJson(res, 200, { ok: true });
+  }
+
+  // #26 Self-Hosted 0-Cost Anonymous Funnel Analytics (PostHog Alternative — Strict Allowlist)
+  if (req.method === 'POST' && pathname === '/api/funnel') {
+    const rl = checkRateLimit(ip, 'funnel', 30, 60000);
+    if (!rl.allowed) return sendJson(res, 429, { error: 'too many funnel events' });
+    const body = await readRequestBody(req, 4 * 1024);
+    const step = String(body.step || '').trim();
+    if (!ALLOWED_FUNNEL_STEPS.has(step)) return sendJson(res, 400, { error: 'invalid funnel step' });
+    funnelCounts[step] = (funnelCounts[step] || 0) + 1;
     return sendJson(res, 200, { ok: true });
   }
 
@@ -2775,6 +2813,7 @@ function isWrongTargetLanguage(text, targetLang) {
     const safetyHit = checkAllContextSafety(body, rawMsg);
     if (safetyHit) {
       res.writeHead(200, {
+        ...BASE_SECURITY_HEADERS,
         'Content-Type': 'text/event-stream; charset=utf-8',
         'Cache-Control': 'no-cache, no-transform',
         'X-Accel-Buffering': 'no'
@@ -2818,6 +2857,7 @@ ${readingLine}TRANSLATION: <natural translation of REPLY in ${uiLangNames[uiLang
     });
 
     res.writeHead(200, {
+      ...BASE_SECURITY_HEADERS,
       'Content-Type': 'text/event-stream; charset=utf-8',
       'Cache-Control': 'no-cache, no-transform',
       'Connection': 'keep-alive',
@@ -3475,7 +3515,7 @@ function serveStatic(req, res, parsedUrl) {
       'ETag': etag
     };
     if (ext === '.html') {
-      headers['Content-Security-Policy'] = reqPath === '/stats.html' ? STATS_HTML_CSP : APP_HTML_CSP;
+      headers['Content-Security-Policy'] = reqPath.toLowerCase() === '/stats.html' ? STATS_HTML_CSP : APP_HTML_CSP;
     }
 
     if (req.headers['if-none-match'] === etag) {
@@ -3490,6 +3530,9 @@ function serveStatic(req, res, parsedUrl) {
           const raw = fs.readFileSync(filePath);
           const gzip = zlib.gzipSync(raw, { level: 6 });
           entry = { raw, gzip, mtimeMs: stats.mtimeMs, size: stats.size };
+          if (staticAssetCache.size >= 64) {
+            staticAssetCache.delete(staticAssetCache.keys().next().value);
+          }
           staticAssetCache.set(filePath, entry);
         } catch (_) {
           entry = null;
@@ -3541,8 +3584,12 @@ const server = http.createServer(async (req, res) => {
     }
   } catch (err) {
     console.error('[Server Error]:', err.message);
+    const status = (err && Number.isInteger(err.statusCode) && err.statusCode >= 400 && err.statusCode < 600) ? err.statusCode : 500;
+    const safeMsg = status < 500 ? (err.message || '요청을 처리할 수 없습니다.') : '일시적인 서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
     if (!res.headersSent) {
-      sendJson(res, err.statusCode || 500, { error: err.message || '서버 오류가 발생했습니다.' });
+      sendJson(res, status, { error: safeMsg });
+    } else if (!res.writableEnded) {
+      try { res.end(); } catch (_) {}
     }
   }
 });

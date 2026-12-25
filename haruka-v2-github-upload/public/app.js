@@ -820,6 +820,13 @@
     return base;
   }
 
+  const LS_DAILY_TURNS_KEY = 'haruka_v2_daily_turns_v1';
+
+  function loadDailyTurnsMap() {
+    const raw = readLocalJson(LS_DAILY_TURNS_KEY);
+    return (raw && typeof raw === 'object' && !Array.isArray(raw)) ? raw : {};
+  }
+
   function recordTurnForStreak() {
     const today = getLocalDateKey(0);
     const yesterday = getLocalDateKey(-1);
@@ -832,6 +839,15 @@
     st.todayTurns += 1;
     st.bestStreak = Math.max(st.bestStreak, st.currentStreak);
     writeLocalJson(LS_STREAK_KEY, st);
+    const dailyMap = loadDailyTurnsMap();
+    dailyMap[today] = (Number(dailyMap[today]) || 0) + 1;
+    // Keep last 120 active days max
+    const keys = Object.keys(dailyMap).sort();
+    if (keys.length > 120) {
+      for (const oldK of keys.slice(0, keys.length - 120)) delete dailyMap[oldK];
+    }
+    writeLocalJson(LS_DAILY_TURNS_KEY, dailyMap);
+    window.HarukaUX?.trackFunnel('first_msg');
     renderStreakWidget();
     renderDailyRoutine();
   }
@@ -879,29 +895,23 @@
       showToast('🎉 오늘의 3분 루틴 완주! 연속 출석 불꽃 +1 🔥', 3200);
       window.HarukaUX?.playSound('mission');
       window.HarukaUX?.celebrate('confetti');
+      window.HarukaUX?.showCelebrationBanner('오늘의 3분 루틴 완주!', '연속 학습 불꽃 +1 🔥', 'star');
     }
   }
 
-  // ---------- Tappable Words in AI Bubbles & Instant Mini Dictionary ----------
+  // ---------- Tappable Words in AI Bubbles & Instant Mini Dictionary (#3 Intl.Segmenter) ----------
   function renderTappableText(text, lang, fullContext) {
     const raw = String(text || '');
     if (!raw) return '';
     const ctxAttr = escapeHtml(String(fullContext || raw).slice(0, 220));
-    try {
-      if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
-        const localeMap = { ja: 'ja', en: 'en', ko: 'ko', zh: 'zh', es: 'es' };
-        const seg = new Intl.Segmenter(localeMap[lang] || 'en', { granularity: 'word' });
-        let out = '';
-        for (const part of seg.segment(raw)) {
-          if (part.isWordLike && part.segment.trim().length > 0) {
-            out += `<span class="tap-word" data-word="${escapeHtml(part.segment)}" data-ctx="${ctxAttr}">${escapeHtml(part.segment)}</span>`;
-          } else {
-            out += escapeHtml(part.segment);
-          }
-        }
-        return out;
-      }
-    } catch (_) {}
+    if (window.HarukaLangEngine && typeof window.HarukaLangEngine.segmentText === 'function') {
+      const segs = window.HarukaLangEngine.segmentText(raw, lang);
+      return segs.map((part) => (
+        part.isWordLike
+          ? `<span class="tap-word" data-word="${escapeHtml(part.segment)}" data-ctx="${ctxAttr}">${escapeHtml(part.segment)}</span>`
+          : escapeHtml(part.segment)
+      )).join('');
+    }
     return raw.split(/(\s+)/).map((tok) => {
       const clean = tok.replace(/^[.,!?。、！？"'()]+|[.,!?。、！？"'()]+$/g, '');
       if (clean.length > 0 && !/^\s+$/.test(tok)) {
@@ -914,16 +924,18 @@
   async function openWordLookup(word, context) {
     const cleanWord = String(word || '').trim();
     if (!cleanWord) return;
+    window.HarukaUX?.trackFunnel('word_lookup');
     const isVocabOpen = $('#vocabModal') && !$('#vocabModal').classList.contains('hidden');
     const lang = isVocabOpen ? (vocabViewLang || 'ja') : (state.mode === 'opic' ? getCertExamLang() : (state.lang || 'ja'));
     const uiLang = getEffectiveUiLang();
     const cacheKey = `${lang}:${uiLang}:${cleanWord.toLowerCase()}`;
 
     $('#wordPopWord').textContent = cleanWord;
-    $('#wordPopReading').textContent = '사전 찾는 중...';
+    const instantRd = window.HarukaLangEngine?.generateLocalReading(cleanWord, lang) || '';
+    $('#wordPopReading').textContent = instantRd || '사전 찾는 중...';
     $('#wordPopMeaning').textContent = '';
     $('#wordPopExBox').classList.add('hidden');
-    activeWordLookup = { word: cleanWord, reading: '', meaning: '', lang };
+    activeWordLookup = { word: cleanWord, reading: instantRd, meaning: '', lang };
     $('#wordPopModal').classList.remove('hidden');
 
     if (wordLookupCache.has(cacheKey)) {
@@ -931,7 +943,7 @@
       return;
     }
 
-    // 0ms Instant LocalStorage + Offline 8,550-word Deck Lookup!
+    // 0ms Instant LocalStorage + O(1) Offline 8,550-word Reverse-Index Lookup (fixes vocabFileCache lookup!)
     try {
       const lsDict = JSON.parse(localStorage.getItem('haruka_v2_word_cache_v1') || '{}');
       if (lsDict[cacheKey]) {
@@ -939,21 +951,17 @@
         applyWordLookupResult(lsDict[cacheKey], lang);
         return;
       }
-      const norm = cleanWord.toLowerCase();
-      const deck = (typeof vocabLoadedByLang !== 'undefined' && Array.isArray(vocabLoadedByLang[lang]))
-        ? vocabLoadedByLang[lang]
-        : (window.VOCAB_V2 && Array.isArray(window.VOCAB_V2[lang]) ? window.VOCAB_V2[lang] : []);
-      const localHit = deck.find((item) => {
-        const w = String(item.w || item.word || '').trim().toLowerCase();
-        return w === norm;
-      });
+      if (!vocabFileCache[lang]) {
+        await ensureVocabLangLoaded(lang);
+      }
+      const localHit = window.HarukaLangEngine?.lookupOfflineWord(cleanWord, lang);
       if (localHit) {
         const localRes = {
           word: cleanWord,
-          reading: localHit.r || localHit.reading || '',
-          meaning: localHit.m || localHit.meaning || '',
-          example: localHit.ex || localHit.example || '',
-          exampleTr: localHit.exKo || localHit.exampleTr || ''
+          reading: localHit.reading || instantRd,
+          meaning: localHit.meaning || '',
+          example: localHit.example || '',
+          exampleTr: localHit.exampleTr || ''
         };
         wordLookupCache.set(cacheKey, localRes);
         applyWordLookupResult(localRes, lang);
@@ -1786,10 +1794,12 @@
       showToast(`🎉 ${pObj.shortLabel} 호감도 Lv.4 달성! 점원에서 찐친구(반말)로 업그레이드됐어요!`, 3800);
       window.HarukaUX?.playSound('heart');
       window.HarukaUX?.celebrate('heart');
+      window.HarukaUX?.showCelebrationBanner(`${pObj.shortLabel} Lv.4 진화!`, '점원에서 찐친구 반말 모드 해금 💖', 'heart');
       renderHeader();
     } else if (nextLv > prevLv && [2, 3, 4, 5].includes(nextLv) && pObj?.lore) {
       const unlockNames = { 2: '성격 & 말버릇', 3: '요즘 가장 큰 고민', 4: '우리만의 서사', 5: '숨겨둔 비밀 스토리' };
       showToast(`🔓 [${pObj.shortLabel}] 프로필 블라인드 해제: ${unlockNames[nextLv]}!`, 3400);
+      window.HarukaUX?.showCelebrationBanner(`친밀도 Lv.${nextLv} 달성!`, `${pObj.shortLabel} · ${unlockNames[nextLv]} 해금`, 'heart');
     } else if (bonus > 0) {
       showToast(`💖 ${pObj.shortLabel} 취향 저격! 호감도 보너스 +${bonus}`, 2400);
     }
@@ -1857,25 +1867,13 @@
     writeLocalJson(LS_V2_SCORES_KEY, v2Scores);
   }
 
-  function refreshMissionWordsForLang(lang = 'ja') {
-    const deck = VOCAB_BY_LANG[lang] || VOCAB_BY_LANG.ja || [];
-    activeMissionWords = deck.slice(0, 3).map((d) => d.word);
+  function refreshMissionWordsForLang() {
+    activeMissionWords = [];
     completedMissionWords = new Set();
-    renderMissionBar();
-  }
-
-  function renderMissionBar() {
-    const listEl = $('#missionWordsList');
-    const progEl = $('#missionProgress');
-    if (!listEl || !progEl) return;
-    progEl.textContent = `${completedMissionWords.size}/${activeMissionWords.length}`;
-    listEl.innerHTML = activeMissionWords.map((w) => {
-      const done = completedMissionWords.has(w);
-      return `<span class="mission-word-chip ${done ? 'done' : ''}">${done ? '✓ ' : ''}${escapeHtml(w)}</span>`;
-    }).join('');
   }
 
   function checkMissionWordHit(utterance) {
+    if (!activeMissionWords.length) return;
     const lower = String(utterance || '').toLowerCase();
     let newlyDone = 0;
     for (const w of activeMissionWords) {
@@ -1885,9 +1883,8 @@
       }
     }
     if (newlyDone > 0) {
-      renderMissionBar();
       markRoutineStep('vocab');
-      showToast(`🎯 단어 미션 달성! (${completedMissionWords.size}/${activeMissionWords.length})`);
+      showToast(`🎯 목표 단어 사용 성공! (${completedMissionWords.size}/${activeMissionWords.length})`);
     }
   }
 
@@ -1952,6 +1949,9 @@
   let vocabListLimit = 80;
 
   async function ensureVocabLangLoaded(lang) {
+    if (window.HarukaLangEngine && Array.isArray(VOCAB_BY_LANG[lang])) {
+      window.HarukaLangEngine.indexVocabDeck(lang, VOCAB_BY_LANG[lang]);
+    }
     if (vocabFileCache[lang]) return vocabFileCache[lang];
     try {
       const r = await fetch(`/data/vocab-${lang}.json`);
@@ -1959,6 +1959,7 @@
         const arr = await r.json();
         if (Array.isArray(arr)) {
           vocabFileCache[lang] = arr;
+          window.HarukaLangEngine?.indexVocabDeck(lang, arr);
           return arr;
         }
       }
@@ -2058,7 +2059,6 @@
     $('#vocabReading').textContent = `${item.reading} · ${item.meaning}`;
     $('#vocabExMain').innerHTML = renderTappableText(item.example || '', vocabViewLang, item.example || '');
     $('#vocabExKo').textContent = item.exampleKo;
-    if ($('#vocabBridgeDesc')) $('#vocabBridgeDesc').textContent = '';
   }
 
   function openVocabModal() {
@@ -2132,7 +2132,25 @@
       $('#reportBestJp').textContent = '아직 저장된 표현이 없어요';
       $('#reportBestKo').textContent = '대화 말풍선의 ☆ 버튼을 눌러 표현을 저장해 보세요.';
     }
-    $('#reportModal').classList.remove('hidden');
+
+    // #10 Render Real-Data 12-Week (84-Day) Learning Grass Calendar
+    const grassGrid = $('#grassCalendarGrid');
+    if (grassGrid) {
+      const dailyMap = loadDailyTurnsMap();
+      const todayKey = getLocalDateKey(0);
+      const stToday = loadStreakData().todayTurns || 0;
+      if (stToday > (Number(dailyMap[todayKey]) || 0)) dailyMap[todayKey] = stToday;
+      const cells = [];
+      for (let d = 83; d >= 0; d--) {
+        const dateKey = getLocalDateKey(-d);
+        const cnt = Number(dailyMap[dateKey]) || 0;
+        const lv = cnt >= 11 ? 4 : (cnt >= 6 ? 3 : (cnt >= 3 ? 2 : (cnt >= 1 ? 1 : 0)));
+        cells.push(`<button class="grass-cell g-lv${lv}" data-gdate="${escapeHtml(dateKey)}" data-gcnt="${cnt}" type="button" title="${escapeHtml(dateKey)} · ${cnt}턴" aria-label="${escapeHtml(dateKey)} ${cnt}턴"></button>`);
+      }
+      grassGrid.innerHTML = cells.join('');
+    }
+    const openFn = () => $('#reportModal').classList.remove('hidden');
+    window.HarukaUX?.transition ? window.HarukaUX.transition(openFn) : openFn();
   }
 
   // ---------- World Culture TMI O/X Silent Quiz ("진짜일까요?") ----------
@@ -2508,13 +2526,6 @@
     if (onbTitle) onbTitle.innerHTML = escapeHtml(t('onbTitle')).replace(/\n/g, '<br/>');
     setTxt('.onb-sub', t('onbSub'));
     setTxt('#btnSkipOnboarding', t('onbSkip'));
-
-    const mBtn = $('#btnOpenVocabFromBar');
-    if (mBtn) {
-      const prog = $('#missionProgress');
-      const progTxt = prog ? prog.textContent : '0/3';
-      mBtn.innerHTML = `${escapeHtml(t('missionPrefix'))} <strong id="missionProgress">${escapeHtml(progTxt)}</strong>`;
-    }
   }
 
   const LANG_FLAG = { ja: '🇯🇵', en: '🇺🇸', ko: '🇰🇷', zh: '🇨🇳', es: '🇪🇸' };
@@ -2576,14 +2587,7 @@
       if (langChanged) {
         let nextItem;
         let modePersona;
-        if (state.mode === 'dating') {
-      $('#personaBar').innerHTML = `
-        <button class="persona-pill active" data-mode-action="dating" type="button">💘 새 소개팅 매칭</button>
-        <button class="persona-pill" data-mode-action="free" type="button">💬 자유 대화로 돌아가기</button>
-      `;
-      return;
-    }
-    if (state.mode === 'crisis') {
+        if (state.mode === 'crisis') {
           nextItem = await pickFreshCrisis(nextAi);
           modePersona = CRISIS_PERSONA;
           state.conversations[`crisis_${nextAi}`] = [nextItem];
@@ -2669,10 +2673,6 @@
     const strip = $('#modeInlineStrip');
     const opicBar = $('#opicInlineBar');
     const tmiBar = $('#tmiInlineBar');
-    const missionWrap = $('#missionStripWrap');
-    if (missionWrap) {
-      missionWrap.classList.toggle('hidden', state.mode !== 'free');
-    }
     if (!strip || !opicBar || !tmiBar) return;
     const showOpic = state.mode === 'opic';
     const showTmi = state.mode === 'tmi';
@@ -2687,7 +2687,6 @@
     $('#headerAvatar').innerHTML = renderAvatarInner(p);
     $('#headerName').textContent = getShortPersonaName(p);
     $('#headerSub').textContent = getShortPersonaRole(p);
-    $('#apiDot')?.classList.toggle('on', Boolean(config.hasApiKey));
     const effectiveAiLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
     const effectiveMyLang = state.mode === 'opic' ? getCertExamLang() : (state.userSpeakLang || state.lang);
     const lpText = $('#langPairText');
@@ -2810,6 +2809,20 @@
       msg.reading = aiReadingCache.get(cacheKey);
       if (getActiveConversationKey() === expectedConvKey) renderMessages();
       return;
+    }
+    // #4 Try 0ms zero-cost local pronunciation engine first (Korean Romanizer / Kana / Offline Vocab Pinyin)
+    if (['ko', 'ja', 'zh'].includes(lang)) {
+      if ((lang === 'ja' || lang === 'zh') && !vocabFileCache[lang]) {
+        await ensureVocabLangLoaded(lang);
+      }
+      const localRd = window.HarukaLangEngine?.generateLocalReading(text, lang) || '';
+      if (localRd) {
+        msg.reading = localRd;
+        aiReadingCache.set(cacheKey, localRd);
+        saveState();
+        if (getActiveConversationKey() === expectedConvKey) renderMessages();
+        return;
+      }
     }
     msg._readingLoading = true;
     try {
@@ -3012,6 +3025,7 @@
               <div class="ai-tools">
                 <button class="quiet-btn btn-speak" data-text="${escapeHtml(m.jp)}" type="button">${escapeHtml(t('listen'))}</button>
                 <button class="quiet-btn btn-speak-slow" data-text="${escapeHtml(m.jp)}" type="button">${escapeHtml(t('listenSlow'))}</button>
+                <button class="quiet-btn btn-shadow-open" data-shadow-text="${escapeHtml(m.jp)}" data-shadow-reading="${escapeHtml(m.reading || '')}" data-shadow-lang="${effectiveLang}" type="button" title="따라 말하기 채점">🎙 섀도잉</button>
                 <button class="btn-bookmark ${aiSaved ? 'saved' : ''}" data-bm-text="${escapeHtml(m.jp)}" data-bm-ipa="${escapeHtml(m.ipa || '')}" data-bm-reading="${escapeHtml(m.reading || '')}" data-bm-ko="${escapeHtml(m.ko || '')}" data-bm-lang="${effectiveLang}" data-bm-persona="${escapeHtml(p.name)}" type="button" title="내 표현장에 저장">${aiSaved ? '★' : '☆'}</button>
               </div>
             </div>
@@ -3037,11 +3051,10 @@
     }
     container.innerHTML = html;
     if (state.showAiReading) {
-      msgs.forEach((m) => {
-        if (m && m.role === 'ai' && m.jp && !m.reading && !m._readingLoading) {
-          ensureAiReadingForMessage(m, effectiveLang, convKey);
-        }
-      });
+      msgs
+        .filter((m) => m && m.role === 'ai' && m.jp && !m.reading && !m._readingLoading)
+        .slice(-2)
+        .forEach((m) => ensureAiReadingForMessage(m, effectiveLang, convKey));
     }
     if (lastAudioStateMode === 'playing' || lastAudioStateMode === 'paused') {
       dockAudioIslandToLastAi();
@@ -3138,12 +3151,20 @@
     activeMsgs.push(userMsg);
 
     sendingPersonaId = targetConvKey;
+    const controller = new AbortController();
+    chatAbortController = controller;
+    const sendWatchdog = setTimeout(() => {
+      if (chatAbortController === controller) {
+        try { controller.abort(); } catch (_) {}
+        chatAbortController = null;
+        sendingPersonaId = null;
+        $('#btnSend') && ($('#btnSend').disabled = false);
+      }
+    }, 16000);
     if (audioBase64) {
       isTranscribing = true;
       updateMicButtons();
     }
-    const controller = new AbortController();
-    chatAbortController = controller;
     $('#chatInput').value = '';
     renderMessages();
 
@@ -3503,6 +3524,7 @@
       }
       showToast(err.message || '일시적인 오류가 발생했어요. 다시 시도해 주세요.');
     } finally {
+      clearTimeout(sendWatchdog);
       if (audioBase64) {
         isTranscribing = false;
         updateMicButtons();
@@ -4713,8 +4735,7 @@
           const w = ms.dataset.word;
           if (w && !activeMissionWords.includes(w)) {
             activeMissionWords = [w, ...activeMissionWords].slice(0, 3);
-            renderMissionBar();
-            showToast(`🎯 "${w}" 단어를 오늘 대화 미션에 넣었어요!`);
+            showToast(`🎯 "${w}" 단어를 대화 중 사용해 보세요!`);
           }
         }
       });
@@ -4921,7 +4942,11 @@
         if (!$('#phrasesModal').classList.contains('hidden')) closePhrasesModal();
         if (!$('#langPairModal').classList.contains('hidden')) closeLangPairModal();
         if (!$('#onboardingModal').classList.contains('hidden')) closeOnboardingModal(false);
-        for (const mid of ['#vocabModal', '#reportModal', '#planModal', '#memoryModal', '#curriculumModal', '#quizModal', '#wordPopModal']) {
+        if ($('#vocabModal') && !$('#vocabModal').classList.contains('hidden')) stopVocabAutoPlay();
+        if ($('#diaryModal') && !$('#diaryModal').classList.contains('hidden')) stopDiaryVoiceIfActive();
+        if ($('#shadowModal') && !$('#shadowModal').classList.contains('hidden')) closeShadowModal();
+        if ($('#callOverlay') && !$('#callOverlay').classList.contains('hidden')) $('#btnCallEnd')?.click();
+        for (const mid of ['#vocabModal', '#reportModal', '#planModal', '#memoryModal', '#curriculumModal', '#quizModal', '#tmiOxModal', '#wordPopModal', '#diaryModal', '#upgradeModal', '#shadowModal']) {
           const el = $(mid);
           if (el && !el.classList.contains('hidden')) el.classList.add('hidden');
         }
@@ -5414,15 +5439,26 @@
     let lastDiaryData = null;
     let diaryDraftLines = [];
     let diaryRec = null;
+    function stopDiaryVoiceIfActive() {
+      if (diaryRec) {
+        try { diaryRec.stop(); } catch (_) {}
+        diaryRec = null;
+      }
+      $('#btnDiaryMic')?.classList.remove('recording');
+    }
     const renderDiaryDraftLines = () => {
       const box = $('#diarySentenceList');
       if (!box) return;
-      box.innerHTML = diaryDraftLines.map((line, i) => `
-        <div class="diary-line-row">
-          <span>${escapeHtml(line)}</span>
-          <button class="diary-line-del" data-del-dline="${i}" type="button" aria-label="문장 삭제">✕</button>
-        </div>
-      `).join('');
+      const update = () => {
+        box.innerHTML = diaryDraftLines.map((line, i) => `
+          <div class="diary-line-row" data-flip-key="dl_${i}_${escapeHtml(line.slice(0, 12))}">
+            <span>${escapeHtml(line)}</span>
+            <button class="diary-line-del" data-del-dline="${i}" type="button" aria-label="문장 삭제">✕</button>
+          </div>
+        `).join('');
+      };
+      if (window.HarukaUX?.flipAnimate) window.HarukaUX.flipAnimate(box, update);
+      else update();
     };
     const pushDiaryLine = (raw) => {
       const t = String(raw || '').trim();
@@ -5552,7 +5588,7 @@
         $('#diaryModal')?.classList.remove('hidden');
       });
     }
-    if ($('#btnCloseDiary')) $('#btnCloseDiary').addEventListener('click', () => $('#diaryModal')?.classList.add('hidden'));
+    if ($('#btnCloseDiary')) $('#btnCloseDiary').addEventListener('click', () => { stopDiaryVoiceIfActive(); $('#diaryModal')?.classList.add('hidden'); });
     if ($('#btnDiarySpeak')) {
       $('#btnDiarySpeak').addEventListener('click', () => {
         if (lastDiaryData?.diaryText) {
@@ -5611,6 +5647,7 @@
         }
         window.HarukaUX?.playSound('mission');
         window.HarukaUX?.celebrate('confetti');
+        window.HarukaUX?.trackFunnel('diary_saved');
       } catch (err) {
         showToast(err.message || '일기 저장에 실패했어요.');
       } finally {
@@ -5699,6 +5736,275 @@
         showToast('📥 9:16 인스타 스토리 카드를 저장했어요!');
       });
     }
+    // #10 Grass Calendar Interactive Tap/Click Date Tooltip
+    if ($('#grassCalendarGrid')) {
+      $('#grassCalendarGrid').addEventListener('click', (e) => {
+        const cell = e.target.closest('.grass-cell');
+        if (!cell) return;
+        const hint = $('#grassCalendarHint');
+        if (hint) hint.textContent = `${cell.dataset.gdate} · ${cell.dataset.gcnt}턴 학습`;
+        window.HarukaUX?.haptic('light');
+      });
+    }
+
+    // #8 & #9 Shadowing Pronunciation Diff & Dual-Waveform Modal Controller
+    let shadowState = {
+      text: '',
+      lang: 'ja',
+      aiBlob: null,
+      aiUrl: '',
+      userUrl: '',
+      playingAudio: null,
+      recording: false,
+      recorder: null,
+      stream: null,
+      stopWave: null,
+      recog: null,
+      transcript: '',
+      autoStopTimer: null
+    };
+
+    function cleanupShadowMedia() {
+      clearTimeout(shadowState.autoStopTimer);
+      shadowState.autoStopTimer = null;
+      if (shadowState.stopWave) { try { shadowState.stopWave(); } catch (_) {} shadowState.stopWave = null; }
+      if (shadowState.recog) { try { shadowState.recog.abort(); } catch (_) {} shadowState.recog = null; }
+      if (shadowState.recorder && shadowState.recorder.state !== 'inactive') {
+        try { shadowState.recorder.stop(); } catch (_) {}
+      }
+      shadowState.recorder = null;
+      if (shadowState.stream) {
+        try { shadowState.stream.getTracks().forEach((tr) => tr.stop()); } catch (_) {}
+        shadowState.stream = null;
+      }
+      shadowState.recording = false;
+      const recBtn = $('#btnShadowRecord');
+      if (recBtn) {
+        recBtn.classList.remove('recording');
+        recBtn.textContent = '🎙 따라 말하기 시작';
+      }
+    }
+
+    function closeShadowModal() {
+      cleanupShadowMedia();
+      if (shadowState.playingAudio) {
+        try { shadowState.playingAudio.pause(); } catch (_) {}
+        shadowState.playingAudio = null;
+      }
+      if (shadowState.aiUrl) { try { URL.revokeObjectURL(shadowState.aiUrl); } catch (_) {} shadowState.aiUrl = ''; }
+      if (shadowState.userUrl) { try { URL.revokeObjectURL(shadowState.userUrl); } catch (_) {} shadowState.userUrl = ''; }
+      shadowState.aiBlob = null;
+      $('#shadowModal')?.classList.add('hidden');
+    }
+
+    async function openShadowModal(text, reading, lang) {
+      const cleanText = String(text || '').trim();
+      if (!cleanText) return;
+      closeShadowModal();
+      stopAudio();
+      shadowState.text = cleanText;
+      shadowState.lang = lang || state.lang || 'ja';
+      const localRd = reading || window.HarukaLangEngine?.generateLocalReading(cleanText, shadowState.lang) || '';
+      if ($('#shadowTargetText')) $('#shadowTargetText').textContent = cleanText;
+      if ($('#shadowTargetReading')) $('#shadowTargetReading').textContent = localRd;
+      $('#shadowResultBox')?.classList.add('hidden');
+      $('#btnShadowPlayUser')?.classList.add('hidden');
+      if ($('#shadowUserWaveLbl')) $('#shadowUserWaveLbl').textContent = '내 목소리 파형 (녹음 대기)';
+      // Clear canvases
+      ['#shadowAiWave', '#shadowUserWave'].forEach((sel) => {
+        const cv = $(sel);
+        if (cv) { const c = cv.getContext('2d'); if (c) c.clearRect(0, 0, cv.width, cv.height); }
+      });
+      $('#shadowModal')?.classList.remove('hidden');
+
+      // Fetch AI TTS audio once to render its Retina waveform (#9)
+      try {
+        const p = getActivePersonaObj();
+        const qs = new URLSearchParams({
+          text: cleanText.slice(0, 260),
+          lang: shadowState.lang,
+          rate: String(Number(config.speechRate) || 1.0),
+          edgeVoice: p?.edgeVoice || '',
+          qwenVoice: p?.qwenVoice || ''
+        });
+        const resp = await fetch(`/api/tts?${qs.toString()}`);
+        if (resp.ok && shadowState.text === cleanText) {
+          const blob = await resp.blob();
+          shadowState.aiBlob = blob;
+          shadowState.aiUrl = URL.createObjectURL(blob);
+          window.HarukaUX?.renderAudioWaveform($('#shadowAiWave'), blob, { color: '#BE185D' });
+        }
+      } catch (_) {}
+    }
+
+    function renderShadowScore(spoken) {
+      const box = $('#shadowResultBox');
+      if (!box) return;
+      const cleanSpoken = String(spoken || '').trim();
+      if (!cleanSpoken) {
+        showToast('목소리가 잘 인식되지 않았어요. 조금 더 또렷하게 말해 보세요!');
+        return;
+      }
+      const res = window.HarukaLangEngine?.gradeShadowing(shadowState.text, cleanSpoken, shadowState.lang) || { score: 0, grade: 'C', tokens: [] };
+      const badge = $('#shadowGradeBadge');
+      if (badge) {
+        badge.textContent = res.grade;
+        badge.className = `shadow-grade-badge grade-${res.grade}`;
+      }
+      if ($('#shadowScoreText')) $('#shadowScoreText').textContent = `발음 일치율 ${res.score}% (${res.matchedCount}/${res.totalCount})`;
+      if ($('#shadowSpokenText')) $('#shadowSpokenText').textContent = `인식됨: "${cleanSpoken}"`;
+      const diffEl = $('#shadowDiffTokens');
+      if (diffEl) {
+        diffEl.innerHTML = res.tokens.map((tk) => (
+          `<span class="sh-tok ${escapeHtml(tk.status)}">${escapeHtml(tk.text)}</span>`
+        )).join(' ');
+      }
+      box.classList.remove('hidden');
+      window.HarukaUX?.trackFunnel('shadowing_done');
+      if (res.score >= 90) {
+        window.HarukaUX?.playSound('mission');
+        window.HarukaUX?.celebrate('confetti');
+        window.HarukaUX?.showCelebrationBanner(`섀도잉 ${res.grade}등급 달성!`, `원어민급 정확도 ${res.score}% 🎯`, 'star');
+      } else {
+        window.HarukaUX?.playSound('ok');
+      }
+    }
+
+    async function toggleShadowRecord() {
+      const recBtn = $('#btnShadowRecord');
+      if (shadowState.recording) {
+        // Stop & grade!
+        const rec = shadowState.recorder;
+        const recog = shadowState.recog;
+        if (recog) { try { recog.stop(); } catch (_) {} shadowState.recog = null; }
+        if (rec && rec.state !== 'inactive') {
+          try { rec.stop(); } catch (_) {}
+        } else {
+          cleanupShadowMedia();
+        }
+        return;
+      }
+
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast('이 브라우저에서는 마이크 녹음을 지원하지 않아요.');
+        return;
+      }
+      try {
+        stopAudio();
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        shadowState.stream = stream;
+        shadowState.recording = true;
+        shadowState.transcript = '';
+        const chunks = [];
+        const mime = pickAudioMimeType();
+        const rec = mime ? new MediaRecorder(stream, { mimeType: mime }) : new MediaRecorder(stream);
+        shadowState.recorder = rec;
+        if (recBtn) {
+          recBtn.classList.add('recording');
+          recBtn.textContent = '■ 녹음 끝내고 채점하기';
+        }
+        if ($('#shadowUserWaveLbl')) $('#shadowUserWaveLbl').textContent = '내 목소리 녹음 중...';
+        shadowState.stopWave = window.HarukaUX?.startLiveWaveform($('#shadowUserWave'), stream, '#0284C7') || null;
+
+        // Parallel Web Speech API for instant 0ms transcript
+        const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (SR) {
+          try {
+            const bcpMap = { ja: 'ja-JP', en: 'en-US', ko: 'ko-KR', zh: 'zh-CN', es: 'es-ES' };
+            const r = new SR();
+            r.lang = bcpMap[shadowState.lang] || 'ja-JP';
+            r.continuous = true;
+            r.interimResults = true;
+            r.onresult = (ev) => {
+              let full = '';
+              for (let i = 0; i < ev.results.length; i++) {
+                full += ev.results[i][0]?.transcript || '';
+              }
+              if (full.trim()) shadowState.transcript = full.trim();
+            };
+            r.onerror = () => {};
+            r.start();
+            shadowState.recog = r;
+          } catch (_) {}
+        }
+
+        rec.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+        rec.onstop = async () => {
+          const capturedTranscript = shadowState.transcript;
+          cleanupShadowMedia();
+          if (!chunks.length) return;
+          const blob = new Blob(chunks, { type: mime || 'audio/webm' });
+          if (shadowState.userUrl) { try { URL.revokeObjectURL(shadowState.userUrl); } catch (_) {} }
+          shadowState.userUrl = URL.createObjectURL(blob);
+          if ($('#shadowUserWaveLbl')) $('#shadowUserWaveLbl').textContent = '내 목소리 파형 (비교 준비 완료)';
+          $('#btnShadowPlayUser')?.classList.remove('hidden');
+          window.HarukaUX?.renderAudioWaveform($('#shadowUserWave'), blob, { color: '#0284C7' });
+
+          let finalTranscript = capturedTranscript;
+          if (!finalTranscript && config.groqSttEnabled) {
+            try {
+              const b64 = await blobToBase64(blob);
+              const sttResp = await fetch('/api/stt', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ audioBase64: b64, audioMimeType: mime || 'audio/webm', lang: shadowState.lang })
+              });
+              if (sttResp.ok) {
+                const sttData = await sttResp.json();
+                finalTranscript = String(sttData.text || '').trim();
+              }
+            } catch (_) {}
+          }
+          renderShadowScore(finalTranscript);
+        };
+
+        rec.start();
+        window.HarukaUX?.haptic('light');
+        shadowState.autoStopTimer = setTimeout(() => {
+          if (shadowState.recording) toggleShadowRecord();
+        }, 12000);
+      } catch (err) {
+        cleanupShadowMedia();
+        showToast('마이크 권한을 허용해 주세요!');
+      }
+    }
+
+    document.addEventListener('click', (e) => {
+      const shBtn = e.target.closest('.btn-shadow-open');
+      if (shBtn) {
+        openShadowModal(shBtn.dataset.shadowText, shBtn.dataset.shadowReading, shBtn.dataset.shadowLang);
+        return;
+      }
+      const shModal = $('#shadowModal');
+      if (shModal && !shModal.classList.contains('hidden')) {
+        const card = shModal.querySelector('.word-pop-card');
+        if (card && !card.contains(e.target) && !e.target.closest('.btn-shadow-open')) {
+          closeShadowModal();
+        }
+      }
+    });
+    if ($('#btnCloseShadow')) $('#btnCloseShadow').addEventListener('click', closeShadowModal);
+    if ($('#btnShadowRecord')) $('#btnShadowRecord').addEventListener('click', toggleShadowRecord);
+    if ($('#btnShadowPlayAi')) {
+      $('#btnShadowPlayAi').addEventListener('click', () => {
+        if (shadowState.aiUrl) {
+          if (shadowState.playingAudio) { try { shadowState.playingAudio.pause(); } catch (_) {} }
+          shadowState.playingAudio = new Audio(shadowState.aiUrl);
+          shadowState.playingAudio.play().catch(() => {});
+        } else if (shadowState.text) {
+          speak(shadowState.text, getActivePersonaObj(), shadowState.lang);
+        }
+      });
+    }
+    if ($('#btnShadowPlayUser')) {
+      $('#btnShadowPlayUser').addEventListener('click', () => {
+        if (!shadowState.userUrl) return;
+        if (shadowState.playingAudio) { try { shadowState.playingAudio.pause(); } catch (_) {} }
+        shadowState.playingAudio = new Audio(shadowState.userUrl);
+        shadowState.playingAudio.play().catch(() => {});
+      });
+    }
+
     // Delegated image fallback (replaces inline onerror for cleaner CSP & DOM)
     document.addEventListener('error', (e) => {
       const img = e.target;

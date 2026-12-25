@@ -187,10 +187,17 @@
     try { localStorage.setItem(THEME_KEY, valid); } catch (_) {}
     const resolved = resolveThemeMode(valid);
     const isDark = resolved === 'midnight' || resolved === 'midnight_galaxy';
-    document.documentElement.setAttribute('data-theme', isDark ? 'midnight' : resolved);
-    document.documentElement.setAttribute('data-theme-variant', resolved);
-    document.documentElement.setAttribute('data-theme-pref', valid);
-    ensureGalaxyStarsLayer(resolved === 'midnight_galaxy');
+    const commit = () => {
+      document.documentElement.setAttribute('data-theme', isDark ? 'midnight' : resolved);
+      document.documentElement.setAttribute('data-theme-variant', resolved);
+      document.documentElement.setAttribute('data-theme-pref', valid);
+      ensureGalaxyStarsLayer(resolved === 'midnight_galaxy');
+    };
+    if (document.documentElement.hasAttribute('data-theme')) {
+      transition(commit);
+    } else {
+      commit();
+    }
 
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
@@ -209,8 +216,12 @@
     });
   }
 
-  // 5. View Transitions API safe wrapper
+  // 5. View Transitions API safe wrapper (#12)
   function transition(fn) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      fn();
+      return;
+    }
     if (typeof document.startViewTransition === 'function') {
       try {
         document.startViewTransition(() => { fn(); });
@@ -218,6 +229,227 @@
       } catch (_) {}
     }
     fn();
+  }
+
+  // 5B. Lightweight FLIP Auto-Animate (#13 / #15 — 0KB auto-animate equivalent)
+  function flipAnimate(container, mutateFn, duration = 260) {
+    if (!container || typeof mutateFn !== 'function') return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      mutateFn();
+      return;
+    }
+    const prevRects = new Map();
+    Array.from(container.children).forEach((el, idx) => {
+      const key = el.dataset?.flipKey || el.dataset?.id || el.textContent?.slice(0, 24) || String(idx);
+      prevRects.set(key, el.getBoundingClientRect());
+    });
+    mutateFn();
+    Array.from(container.children).forEach((el, idx) => {
+      const key = el.dataset?.flipKey || el.dataset?.id || el.textContent?.slice(0, 24) || String(idx);
+      const prev = prevRects.get(key);
+      const next = el.getBoundingClientRect();
+      if (prev) {
+        const dx = prev.left - next.left;
+        const dy = prev.top - next.top;
+        if (Math.abs(dx) > 1 || Math.abs(dy) > 1) {
+          el.animate(
+            [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
+            { duration, easing: 'cubic-bezier(0.22, 1.18, 0.36, 1)' }
+          );
+        }
+      } else {
+        el.animate(
+          [{ opacity: 0, transform: 'translateY(8px) scale(0.97)' }, { opacity: 1, transform: 'translateY(0) scale(1)' }],
+          { duration, easing: 'cubic-bezier(0.22, 1.18, 0.36, 1)' }
+        );
+      }
+    });
+  }
+
+  // 5C. Vector Animated Celebration Banner (#14 — Lottie-grade 0KB SVG Spring Pop)
+  let celebTimer = null;
+  function showCelebrationBanner(title, subtitle = '', kind = 'star') {
+    try {
+      let el = document.getElementById('uxCelebBanner');
+      if (el) el.remove();
+      el = document.createElement('div');
+      el.id = 'uxCelebBanner';
+      el.className = `ux-celeb-banner kind-${kind}`;
+      el.setAttribute('role', 'status');
+      const svgIcon = kind === 'heart'
+        ? '<svg viewBox="0 0 48 48" width="38" height="38" fill="none"><circle class="celeb-ring" cx="24" cy="24" r="20" stroke="#FB7185" stroke-width="2.5"/><path class="celeb-glyph" d="M24 33.5s-10-6.2-10-13a5.8 5.8 0 0 1 10-3.8A5.8 5.8 0 0 1 34 20.5c0 6.8-10 13-10 13Z" fill="#FB7185"/></svg>'
+        : '<svg viewBox="0 0 48 48" width="38" height="38" fill="none"><circle class="celeb-ring" cx="24" cy="24" r="20" stroke="#F59E0B" stroke-width="2.5"/><path class="celeb-glyph" d="M24 11l3.6 7.4 8.2 1.2-5.9 5.7 1.4 8.1L24 29.5l-7.3 3.9 1.4-8.1-5.9-5.7 8.2-1.2L24 11Z" fill="#F59E0B"/></svg>';
+      el.innerHTML = `<div class="ux-celeb-ic">${svgIcon}</div><div class="ux-celeb-txt"><strong></strong><small></small></div>`;
+      el.querySelector('strong').textContent = String(title || '');
+      el.querySelector('small').textContent = String(subtitle || '');
+      document.body.appendChild(el);
+      clearTimeout(celebTimer);
+      celebTimer = setTimeout(() => {
+        el.classList.add('out');
+        setTimeout(() => el.remove(), 420);
+      }, 3400);
+    } catch (_) {}
+  }
+
+  // 5D. Canvas Audio Waveform Visualizer (#9 — wavesurfer-style 0KB Retina Canvas Renderer)
+  async function renderAudioWaveform(canvas, blobOrBuffer, opts = {}) {
+    if (!canvas || !blobOrBuffer) return;
+    try {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = canvas.clientWidth || 260;
+      const h = canvas.clientHeight || 42;
+      canvas.width = Math.max(120, Math.round(w * dpr));
+      canvas.height = Math.max(32, Math.round(h * dpr));
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      let audioBuf = blobOrBuffer;
+      if (blobOrBuffer instanceof Blob) {
+        const ab = await blobOrBuffer.arrayBuffer();
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        const ac = new AC();
+        try {
+          audioBuf = await ac.decodeAudioData(ab.slice(0));
+        } finally {
+          ac.close().catch(() => {});
+        }
+      }
+      const raw = audioBuf.getChannelData(0);
+      const bars = Math.max(24, Math.min(56, Math.floor(w / 5)));
+      const blockSize = Math.max(1, Math.floor(raw.length / bars));
+      const peaks = [];
+      let maxPeak = 0.01;
+      for (let i = 0; i < bars; i++) {
+        let sum = 0;
+        const start = i * blockSize;
+        for (let j = 0; j < blockSize; j++) {
+          const v = Math.abs(raw[start + j] || 0);
+          if (v > sum) sum = v;
+        }
+        peaks.push(sum);
+        if (sum > maxPeak) maxPeak = sum;
+      }
+
+      const color = opts.color || '#BE185D';
+      const gap = w / bars;
+      const barW = Math.max(2, gap * 0.58);
+      ctx.fillStyle = color;
+      peaks.forEach((pk, idx) => {
+        const norm = Math.max(0.12, pk / maxPeak);
+        const bh = Math.max(4, norm * (h - 6));
+        const x = idx * gap + (gap - barW) / 2;
+        const y = (h - bh) / 2;
+        ctx.beginPath();
+        ctx.roundRect(x, y, barW, bh, barW / 2);
+        ctx.fill();
+      });
+    } catch (_) {}
+  }
+
+  function startLiveWaveform(canvas, mediaStream, color = '#E11D48') {
+    if (!canvas || !mediaStream) return () => {};
+    let rafId = null;
+    let ac = null;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return () => {};
+      ac = new AC();
+      const src = ac.createMediaStreamSource(mediaStream);
+      const analyser = ac.createAnalyser();
+      analyser.fftSize = 64;
+      src.connect(analyser);
+      const data = new Uint8Array(analyser.frequencyBinCount);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = canvas.clientWidth || 260;
+      const h = canvas.clientHeight || 42;
+      canvas.width = Math.max(120, Math.round(w * dpr));
+      canvas.height = Math.max(32, Math.round(h * dpr));
+      const ctx = canvas.getContext('2d');
+      ctx.scale(dpr, dpr);
+
+      const draw = () => {
+        analyser.getByteFrequencyData(data);
+        ctx.clearRect(0, 0, w, h);
+        const bars = 28;
+        const gap = w / bars;
+        const barW = Math.max(2.5, gap * 0.56);
+        ctx.fillStyle = color;
+        for (let i = 0; i < bars; i++) {
+          const val = data[i % data.length] / 255;
+          const bh = Math.max(4, (0.14 + val * 0.86) * (h - 6));
+          const x = i * gap + (gap - barW) / 2;
+          const y = (h - bh) / 2;
+          ctx.beginPath();
+          ctx.roundRect(x, y, barW, bh, barW / 2);
+          ctx.fill();
+        }
+        rafId = requestAnimationFrame(draw);
+      };
+      draw();
+    } catch (_) {}
+    return () => {
+      if (rafId) cancelAnimationFrame(rafId);
+      if (ac) ac.close().catch(() => {});
+    };
+  }
+
+  // 5E. Self-Hosted 0-Cost Error Telemetry (#25 Sentry-style) & Funnel Tracker (#26 PostHog-style)
+  const sentErrorHashes = new Set();
+  const sentFunnelSteps = new Set();
+
+  function reportClientError(kind, message, source = '', lineno = 0) {
+    try {
+      if (sentErrorHashes.size >= 5) return;
+      const msg = String(message || '').slice(0, 220);
+      if (!msg || /ResizeObserver loop/i.test(msg)) return;
+      const hash = `${kind}:${msg}:${lineno}`;
+      if (sentErrorHashes.has(hash)) return;
+      sentErrorHashes.add(hash);
+      const payload = JSON.stringify({
+        kind: String(kind || 'error').slice(0, 24),
+        message: msg,
+        source: String(source || '').replace(/^https?:\/\/[^/]+/, '').slice(0, 100),
+        line: Number(lineno) || 0,
+        device: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || '') ? 'mobile' : 'desktop'
+      });
+      fetch('/api/client-error', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: true
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
+  function trackFunnel(step) {
+    try {
+      const clean = String(step || '').trim();
+      if (!clean || sentFunnelSteps.has(clean)) return;
+      sentFunnelSteps.add(clean);
+      fetch('/api/funnel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          step: clean,
+          device: /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent || '') ? 'mobile' : 'desktop'
+        }),
+        keepalive: true
+      }).catch(() => {});
+    } catch (_) {}
+  }
+
+  function bindGlobalErrorMonitor() {
+    window.addEventListener('error', (e) => {
+      reportClientError('onerror', e.message || 'Script error', e.filename || '', e.lineno || 0);
+    });
+    window.addEventListener('unhandledrejection', (e) => {
+      const reason = e.reason;
+      const msg = reason && typeof reason === 'object' ? (reason.message || String(reason)) : String(reason || 'Promise rejection');
+      if (/AbortError|The play\(\) request was interrupted/i.test(msg)) return;
+      reportClientError('rejection', msg, '', 0);
+    });
   }
 
   // 6. 3D Holographic Tilt for Profile & Dating Cards
@@ -260,7 +492,7 @@
       const t = e.touches[0];
       startX = t.clientX;
       startY = t.clientY;
-      activeBubble = e.target.closest ? e.target.closest('.msg-ai .bubble') : null;
+      activeBubble = e.target.closest ? e.target.closest('.msg.ai .ai-content') : null;
       const modalHead = e.target.closest ? e.target.closest('.modal-head') : null;
       activeModalCard = modalHead ? modalHead.closest('.modal-card') : null;
     }, { passive: true });
@@ -302,12 +534,12 @@
       if (activeBubble) {
         activeBubble.style.transform = '';
         if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-          const row = activeBubble.closest('.msg-ai');
+          const row = activeBubble.closest('.msg.ai');
           if (dx > 0) {
-            const speakBtn = row && row.querySelector('[data-speak]');
+            const speakBtn = row && row.querySelector('.btn-speak');
             if (speakBtn) { haptic('light'); playSound('tap'); speakBtn.click(); }
           } else {
-            const saveBtn = row && row.querySelector('[data-save-phrase]');
+            const saveBtn = row && row.querySelector('.btn-bookmark');
             if (saveBtn) { haptic('success'); playSound('ok'); saveBtn.click(); }
           }
         }
@@ -324,6 +556,11 @@
           btnMenu.click();
         }
       }
+    }, { passive: true });
+
+    document.addEventListener('touchcancel', () => {
+      if (activeModalCard) { activeModalCard.style.transform = ''; activeModalCard = null; }
+      if (activeBubble) { activeBubble.style.transform = ''; activeBubble = null; }
     }, { passive: true });
   }
 
@@ -358,7 +595,9 @@
     applyTheme(savedTheme);
     bindHolographicTilt();
     bindSwipeGestures();
+    bindGlobalErrorMonitor();
     initPwa();
+    trackFunnel('app_open');
 
     document.addEventListener('click', (e) => {
       const thBtn = e.target.closest ? e.target.closest('#themeChips .silence-chip') : null;
@@ -386,8 +625,14 @@
     playSound,
     haptic,
     celebrate,
+    showCelebrationBanner,
     applyTheme,
     transition,
+    flipAnimate,
+    renderAudioWaveform,
+    startLiveWaveform,
+    trackFunnel,
+    reportClientError,
     isSfxEnabled,
     setSfxEnabled,
     triggerPwaInstall

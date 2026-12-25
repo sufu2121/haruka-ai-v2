@@ -118,6 +118,17 @@
         <div id="deviceBars"></div>
       </div>
     </section>
+
+    <section class="grid2">
+      <div class="card">
+        <h2>📊 유저 핵심 퍼널 (이탈 분석)</h2>
+        <div id="funnelBars"></div>
+      </div>
+      <div class="card">
+        <h2>🛡️ 실시간 클라이언트 에러 모니터</h2>
+        <div id="clientErrorList"></div>
+      </div>
+    </section>
   </div>
 
   <script>
@@ -238,6 +249,29 @@
           ['📱 모바일', d.byDevice?.mobile || 0],
           ['💻 PC / 데스크톱', d.byDevice?.desktop || 0]
         ], d.totalTurns, 'amber');
+
+        const fc = d.funnelCounts || {};
+        const fBase = Math.max(1, fc.app_open || 0);
+        renderBars('funnelBars', [
+          ['1. 앱 진입 (app_open)', fc.app_open || 0],
+          ['2. 첫 대화 전송 (first_msg)', fc.first_msg || 0],
+          ['3. 즉석 단어 사전 (word_lookup)', fc.word_lookup || 0],
+          ['4. 섀도잉 채점 (shadowing_done)', fc.shadowing_done || 0],
+          ['5. 외국어 일기 저장 (diary_saved)', fc.diary_saved || 0]
+        ], fBase, 'blue');
+
+        const errs = Array.isArray(d.recentClientErrors) ? d.recentClientErrors : [];
+        const errBox = document.getElementById('clientErrorList');
+        if (errBox) {
+          errBox.innerHTML = errs.length
+            ? errs.slice(0, 8).map((er) => `
+                <div class="bar-row" style="padding-bottom:6px;border-bottom:1px solid var(--line);">
+                  <div class="bar-meta"><strong>[${escapeHtml(er.device)} · ${escapeHtml(er.kind)}]</strong><span>${escapeHtml(String(er.ts || '').slice(11, 19))}</span></div>
+                  <div class="note" style="color:#DC2626;word-break:break-all;">${escapeHtml(er.message)}${er.source ? ` (${escapeHtml(er.source)}:${Number(er.line) || 0})` : ''}</div>
+                </div>
+              `).join('')
+            : '<p class="note" style="color:#16A34A;font-weight:600;">✓ 수집된 클라이언트 JS 에러가 0건입니다.</p>';
+        }
       } catch (_) {
         errEl.textContent = '⚠️ 서버 연결에 실패했습니다.';
       }

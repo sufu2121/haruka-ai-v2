@@ -17,8 +17,22 @@
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
-  <!-- Higgsfield-Style Living Sakura Liquid Glass Ambient Stage (0KB GPU Accelerated) -->
+  <!-- Higgsfield & Haikei-Style Living Sakura Liquid Glass Ambient Stage (0KB GPU Accelerated) -->
   <div class="liquid-bg-stage" aria-hidden="true">
+    <svg class="liquid-mesh-svg" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <radialGradient id="lqMeshA" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="var(--blob-a, rgba(244,114,182,0.22))" />
+          <stop offset="100%" stop-color="transparent" />
+        </radialGradient>
+        <radialGradient id="lqMeshB" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="var(--blob-b, rgba(167,139,250,0.18))" />
+          <stop offset="100%" stop-color="transparent" />
+        </radialGradient>
+      </defs>
+      <path class="liquid-blob-path b1" fill="url(#lqMeshA)" d="M446,120C548,144,642,216,676,315C710,414,684,540,602,616C520,692,382,718,274,668C166,618,88,492,102,374C116,256,222,146,334,116C372,106,410,111,446,120Z" />
+      <path class="liquid-blob-path b2" fill="url(#lqMeshB)" d="M518,196C608,238,672,330,664,424C656,518,576,614,474,650C372,686,248,662,178,582C108,502,92,366,148,268C204,170,332,110,432,146C464,158,490,183,518,196Z" />
+    </svg>
     <div class="liquid-orb orb-1"></div>
     <div class="liquid-orb orb-2"></div>
     <div class="liquid-orb orb-3"></div>
@@ -30,7 +44,7 @@
       <div class="header-inner">
         <div class="header-left">
           <button id="btnMenu" class="icon-btn menu-btn header-pill-btn" type="button" aria-label="모드 메뉴" title="모드 메뉴">
-            <span class="pill-ic">☰</span><span id="menuBtnLabel" class="pill-lbl">메뉴</span>
+            <span class="pill-ic" aria-hidden="true"><svg class="lu-ic" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="17" x2="20" y2="17"/></svg></span><span id="menuBtnLabel" class="pill-lbl">메뉴</span>
           </button>
           <button id="btnPartnerProfile" class="partner-header partner-btn" type="button" title="상대방 프로필 보기">
             <span class="header-avatar" id="headerAvatar">🎧</span>
@@ -44,8 +58,8 @@
           <button id="btnLangPair" class="icon-btn header-pill-btn lang-pair-btn" type="button" title="대화 언어 선택">
             <span id="langPairText">🇯🇵→🇯🇵</span>
           </button>
-          <button id="btnReset" class="icon-btn" type="button" title="새 대화">↺</button>
-          <button id="btnSettings" class="icon-btn" type="button" title="설정" aria-label="설정">⚙️</button>
+          <button id="btnReset" class="icon-btn" type="button" title="새 대화" aria-label="새 대화"><svg class="lu-ic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+          <button id="btnSettings" class="icon-btn" type="button" title="설정" aria-label="설정"><svg class="lu-ic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
         </div>
       </div>
     </header>
@@ -168,7 +182,7 @@
               </div>
               <button id="btnMicReset" class="mic-btn reset-btn" type="button" title="녹음·입력 지우기">↺ 리셋</button>
             </div>
-            <button id="btnSend" class="send-circle" type="submit" aria-label="전송">↑</button>
+            <button id="btnSend" class="send-circle" type="submit" aria-label="전송"><svg class="lu-ic" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg></button>
           </div>
         </form>
       </div>
@@ -697,6 +711,18 @@
           </div>
           <div class="trend-svg-wrap" id="trendSvgWrap"></div>
         </div>
+        <div class="trend-card grass-card">
+          <div class="trend-head">
+            <strong>최근 12주 학습 잔디</strong>
+            <span class="v2-rose-txt" id="grassCalendarHint">칸을 눌러 날짜별 턴 확인</span>
+          </div>
+          <div class="grass-grid" id="grassCalendarGrid" aria-label="최근 12주 학습 잔디 달력"></div>
+          <div class="grass-legend">
+            <span>적음</span>
+            <i class="g-lv0"></i><i class="g-lv1"></i><i class="g-lv2"></i><i class="g-lv3"></i><i class="g-lv4"></i>
+            <span>많음</span>
+          </div>
+        </div>
         <div class="share-preview-card">
           <span class="v2-rose-txt small-b">저장한 원어민 표현 BEST</span>
           <div class="share-jp" id="reportBestJp">아직 저장된 표현이 없어요</div>
@@ -990,12 +1016,61 @@
     </div>
   </div>
 
+  <!-- Shadowing Pronunciation Diff & Dual-Waveform Modal (#8 & #9) -->
+  <div id="shadowModal" class="word-pop-floating hidden" role="dialog" aria-label="따라 말하기 섀도잉 채점">
+    <div class="modal-card v2-sheet word-pop-card shadow-card">
+      <div class="modal-head">
+        <h2>
+          <svg class="lu-ic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px;"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+          따라 말하기 · 섀도잉
+        </h2>
+        <button id="btnCloseShadow" class="close-btn" type="button" aria-label="닫기">✕</button>
+      </div>
+      <div class="modal-body v2-body">
+        <div class="shadow-target-box">
+          <div class="shadow-target-main" id="shadowTargetText"></div>
+          <div class="shadow-target-sub" id="shadowTargetReading"></div>
+        </div>
+        <div class="shadow-wave-group">
+          <div class="shadow-wave-row">
+            <div class="shadow-wave-head">
+              <span>원어민 파형</span>
+              <button class="quiet-btn" id="btnShadowPlayAi" type="button">▶ 원어민 듣기</button>
+            </div>
+            <canvas id="shadowAiWave" class="shadow-wave-canvas"></canvas>
+          </div>
+          <div class="shadow-wave-row">
+            <div class="shadow-wave-head">
+              <span id="shadowUserWaveLbl">내 목소리 파형</span>
+              <button class="quiet-btn hidden" id="btnShadowPlayUser" type="button">▶ 내 목소리 듣기</button>
+            </div>
+            <canvas id="shadowUserWave" class="shadow-wave-canvas"></canvas>
+          </div>
+        </div>
+        <div class="shadow-actions">
+          <button id="btnShadowRecord" class="primary-btn full" type="button">🎙 따라 말하기 시작</button>
+        </div>
+        <div class="shadow-result hidden" id="shadowResultBox">
+          <div class="shadow-score-row">
+            <span class="shadow-grade-badge" id="shadowGradeBadge">S</span>
+            <div>
+              <strong id="shadowScoreText">일치율 100%</strong>
+              <div class="shadow-spoken-txt" id="shadowSpokenText"></div>
+            </div>
+          </div>
+          <div class="shadow-diff-line" id="shadowDiffTokens"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast hidden"></div>
 
   <script src="/data/personas.js"></script>
   <script src="/data/vocab-v2.js"></script>
   <script src="/data/curriculum-quiz-v2.js"></script>
   <script src="/data/i18n-v2.js"></script>
+  <script src="/lang-engine.js"></script>
   <script src="/liquid-ux.js"></script>
   <script src="/app.js"></script>
 </body>
