@@ -1267,17 +1267,17 @@
 
   let toastTimer = null;
   let toastHideTimer = null;
-  function showToast(msg, ms = 5000) {
+  function showToast(msg, ms = 3000) {
     const el = $('#toast');
     if (!el) return;
-    const holdMs = Math.max(4500, Number(ms) || 5000);
+    const holdMs = Math.min(3500, Math.max(1600, Number(ms) || 3000));
     el.textContent = msg;
     el.classList.remove('hidden', 'fading');
     clearTimeout(toastTimer);
     clearTimeout(toastHideTimer);
     toastTimer = setTimeout(() => {
       el.classList.add('fading');
-      toastHideTimer = setTimeout(() => el.classList.add('hidden'), 650);
+      toastHideTimer = setTimeout(() => el.classList.add('hidden'), 450);
     }, holdMs);
   }
 
@@ -1936,7 +1936,91 @@
   let vocabMask = { word: false, meaning: false, reading: false };
   let vocabAutoRunning = false;
   const LS_VOCAB_SRS_KEY = 'haruka_v2_vocab_srs';
+  const LS_ANKI_KEY = 'haruka_v2_anki_v1';
   let vocabSrsMap = readLocalJson(LS_VOCAB_SRS_KEY) || {};
+  let ankiCardStore = readLocalJson(LS_ANKI_KEY) || {};
+  let vocabAnkiFilter = 'all'; // 'all' | 'due' | 'new' | 'unknown' | 'known' | 'mastered'
+  let ankiAnswerRevealed = false;
+
+  // Migrate any legacy 3-state ratings into Anki SM-2/FSRS store once
+  for (const [id, legacyVal] of Object.entries(vocabSrsMap)) {
+    if (!ankiCardStore[id] && typeof legacyVal === 'string') {
+      ankiCardStore[id] = {
+        state: legacyVal === 'again' ? 'unknown' : (legacyVal === 'easy' ? 'mastered' : 'known'),
+        ease: 2.5,
+        intervalDays: legacyVal === 'easy' ? 7 : (legacyVal === 'good' ? 1 : 0.007),
+        reps: legacyVal === 'again' ? 0 : 1,
+        lapses: legacyVal === 'again' ? 1 : 0,
+        dueAt: Date.now() + (legacyVal === 'easy' ? 7 : (legacyVal === 'good' ? 1 : 0)) * 86400000,
+        lastRating: legacyVal
+      };
+    }
+  }
+
+  function getAnkiCard(id) {
+    return ankiCardStore[id] || { state: 'new', ease: 2.5, intervalDays: 0, reps: 0, lapses: 0, dueAt: 0, lastRating: '' };
+  }
+
+  function computeAnkiNext(card, rating) {
+    const prev = card || { state: 'new', ease: 2.5, intervalDays: 0, reps: 0, lapses: 0, dueAt: 0 };
+    const ease = Number(prev.ease) || 2.5;
+    const reps = Number(prev.reps) || 0;
+    const iv = Number(prev.intervalDays) || 0;
+    let nextEase = ease;
+    let nextIv = iv;
+    let nextReps = reps;
+    let nextLapses = Number(prev.lapses) || 0;
+    let nextState = 'known';
+
+    if (rating === 'again') {
+      nextIv = 0.007; // 10 min lapse
+      nextReps = 0;
+      nextLapses += 1;
+      nextEase = Math.max(1.3, Number((ease - 0.2).toFixed(2)));
+      nextState = 'unknown';
+    } else if (rating === 'hard') {
+      nextIv = reps === 0 ? 0.5 : Math.max(1, Number((iv * 1.2).toFixed(1)));
+      nextEase = Math.max(1.3, Number((ease - 0.15).toFixed(2)));
+      nextState = 'unknown';
+    } else if (rating === 'good') {
+      nextIv = reps === 0 ? 1 : (reps === 1 ? 3 : Math.max(4, Math.round(iv * ease)));
+      nextReps = reps + 1;
+      nextState = nextIv >= 7 ? 'mastered' : 'known';
+    } else { // 'easy'
+      nextIv = reps === 0 ? 4 : Math.max(7, Math.round(iv * ease * 1.35));
+      nextReps = reps + 1;
+      nextEase = Math.min(3.2, Number((ease + 0.15).toFixed(2)));
+      nextState = 'mastered';
+    }
+    return {
+      state: nextState,
+      ease: nextEase,
+      intervalDays: nextIv,
+      reps: nextReps,
+      lapses: nextLapses,
+      dueAt: Date.now() + Math.round(nextIv * 86400000),
+      lastRating: rating
+    };
+  }
+
+  function formatAnkiInterval(days) {
+    if (days < 0.04) return '10분';
+    if (days < 1) return `${Math.max(1, Math.round(days * 24))}시간`;
+    if (days < 30) return `${Math.round(days)}일`;
+    return `${(days / 30).toFixed(1)}개월`;
+  }
+
+  function getAnkiStatusMeta(card) {
+    const now = Date.now();
+    if (!card || card.state === 'new') return { cls: 'new', label: '🔵 새 단어' };
+    if (card.state === 'unknown') return { cls: 'unknown', label: card.lastRating === 'hard' ? '🟠 어려움' : '🔴 모름' };
+    if (card.state === 'mastered') {
+      const rem = card.dueAt > now ? ` · ${formatAnkiInterval((card.dueAt - now) / 86400000)}` : ' · 복습필요';
+      return { cls: 'mastered', label: `🏆 외움${rem}` };
+    }
+    const rem = card.dueAt > now ? ` · ${formatAnkiInterval((card.dueAt - now) / 86400000)}` : ' · 복습필요';
+    return { cls: 'known', label: `🟢 안다${rem}` };
+  }
 
   function stopVocabAutoPlay() {
     vocabAutoRunning = false;
@@ -1968,18 +2052,62 @@
     return [];
   }
 
-  function getFilteredVocabDeck() {
+  function getBaseVocabDeckForCert() {
     const base = VOCAB_BY_LANG[vocabViewLang] || VOCAB_BY_LANG.ja || [];
     const extra = vocabFileCache[vocabViewLang] || [];
     const raw = extra.length ? [...base, ...extra] : base;
-    const q = String($('#vocabSearch')?.value || '').trim().toLowerCase();
     return raw.filter((item) => {
       if (vocabCertFilter === '오답') {
-        if (vocabSrsMap[item.id] !== 'again') return false;
-      } else if (vocabCertFilter !== '전체') {
+        const st = getAnkiCard(item.id).state;
+        return st === 'unknown';
+      }
+      if (vocabCertFilter !== '전체') {
         const lvl = String(item.level || '').toLowerCase();
         const f = vocabCertFilter.toLowerCase();
         if (!lvl.includes(f) && !(f === 'opic/ielts' && (lvl.includes('opic') || lvl.includes('ielts')))) return false;
+      }
+      return true;
+    });
+  }
+
+  function updateAnkiStatusCounts() {
+    const certDeck = getBaseVocabDeckForCert();
+    const now = Date.now();
+    let due = 0, nw = 0, unk = 0, knw = 0, mas = 0;
+    for (const item of certDeck) {
+      const c = getAnkiCard(item.id);
+      if (c.state === 'new') nw += 1;
+      else if (c.state === 'unknown') { unk += 1; if (c.dueAt <= now) due += 1; }
+      else if (c.state === 'mastered') { mas += 1; if (c.dueAt <= now) due += 1; }
+      else { knw += 1; if (c.dueAt <= now) due += 1; }
+    }
+    if ($('#ankiCntAll')) $('#ankiCntAll').textContent = String(certDeck.length);
+    if ($('#ankiCntDue')) $('#ankiCntDue').textContent = String(due);
+    if ($('#ankiCntNew')) $('#ankiCntNew').textContent = String(nw);
+    if ($('#ankiCntUnknown')) $('#ankiCntUnknown').textContent = String(unk);
+    if ($('#ankiCntKnown')) $('#ankiCntKnown').textContent = String(knw);
+    if ($('#ankiCntMastered')) $('#ankiCntMastered').textContent = String(mas);
+    document.querySelectorAll('#ankiStatusBar .anki-stat-pill').forEach((b) => {
+      b.classList.toggle('active', b.dataset.ankiFilter === vocabAnkiFilter);
+    });
+  }
+
+  function getFilteredVocabDeck() {
+    const certDeck = getBaseVocabDeckForCert();
+    const q = String($('#vocabSearch')?.value || '').trim().toLowerCase();
+    const now = Date.now();
+    return certDeck.filter((item) => {
+      const c = getAnkiCard(item.id);
+      if (vocabAnkiFilter === 'due') {
+        if (c.state === 'new' || c.dueAt > now) return false;
+      } else if (vocabAnkiFilter === 'new') {
+        if (c.state !== 'new') return false;
+      } else if (vocabAnkiFilter === 'unknown') {
+        if (c.state !== 'unknown') return false;
+      } else if (vocabAnkiFilter === 'known') {
+        if (c.state !== 'known') return false;
+      } else if (vocabAnkiFilter === 'mastered') {
+        if (c.state !== 'mastered') return false;
       }
       if (!q) return true;
       return `${item.word} ${item.reading} ${item.meaning}`.toLowerCase().includes(q);
@@ -2008,22 +2136,27 @@
     const moreHtml = deck.length > vocabListLimit
       ? `<button class="quiet-btn" id="btnVocabLoadMore" style="width:100%;padding:12px;margin-top:6px;" type="button">더 보기 (${slice.length} / ${deck.length}단어)</button>`
       : `<div class="vv-note" style="text-align:center;padding:8px 0;">총 ${deck.length}단어</div>`;
-    listEl.innerHTML = slice.map((item) => `
+    listEl.innerHTML = slice.map((item) => {
+      const card = getAnkiCard(item.id);
+      const meta = getAnkiStatusMeta(card);
+      return `
       <div class="wb-row">
         <div class="wb-row-main">
           <div class="wb-row-top">
             <span class="wb-row-word ${vocabMask.word ? 'masked-blur' : ''}">${escapeHtml(item.word)}</span>
             <span class="wb-row-lvl">${escapeHtml(item.level || vocabViewLang.toUpperCase())}</span>
+            <span class="wb-anki-tag ${meta.cls}">${escapeHtml(meta.label)}</span>
           </div>
           <div class="wb-row-reading ${vocabMask.reading ? 'masked-blur' : ''}">${escapeHtml(item.reading || '')}</div>
           <div class="wb-row-meaning ${vocabMask.meaning ? 'masked-blur' : ''}">${escapeHtml(item.meaning || '')}</div>
         </div>
         <div class="wb-row-actions">
           <button class="quiet-btn btn-wb-speak" data-word="${escapeHtml(item.word)}" type="button" title="듣기">🔊</button>
-          <button class="quiet-btn btn-wb-mission" data-word="${escapeHtml(item.word)}" type="button" title="대화 미션에 추가">🎯</button>
+          ${card.state !== 'new' ? `<button class="quiet-btn btn-wb-reset-anki" data-anki-reset="${escapeHtml(item.id)}" type="button" title="새 단어로 초기화">↺</button>` : ''}
         </div>
       </div>
-    `).join('') + moreHtml;
+    `;
+    }).join('') + moreHtml;
   }
 
   function renderVocabCard() {
@@ -2034,6 +2167,7 @@
       b.classList.toggle('active', b.dataset.vmode === vocabViewMode);
     });
     renderVocabCertTabs();
+    updateAnkiStatusCounts();
     $('#vocabCardPanel')?.classList.toggle('hidden', vocabViewMode !== 'card');
     $('#vocabListPanel')?.classList.toggle('hidden', vocabViewMode !== 'list');
     $('#vocabAutoPanel')?.classList.toggle('hidden', vocabViewMode !== 'auto');
@@ -2045,26 +2179,46 @@
     const deck = getFilteredVocabDeck();
     if (!deck.length) {
       $('#vocabDeckBadge').textContent = vocabCertFilter;
+      if ($('#vocabAnkiStateBadge')) $('#vocabAnkiStateBadge').textContent = '완료 ✓';
       $('#vocabCounter').textContent = '0 / 0';
-      $('#vocabWord').textContent = '단어 없음';
-      $('#vocabReading').textContent = '다른 급수 필터를 선택해 보세요.';
+      $('#vocabWord').textContent = vocabAnkiFilter === 'due' ? '오늘 복습 완료! 🎉' : '해당 단어 없음';
+      $('#vocabReading').textContent = '다른 상태 탭(전체 / 새 단어 / 모름 / 안다 / 외움)을 선택해 보세요.';
       $('#vocabExMain').textContent = '';
       $('#vocabExKo').textContent = '';
+      $('#btnAnkiReveal')?.classList.add('hidden');
+      $('#vocabAnswerWrap')?.classList.remove('hidden');
+      $('#ankiRatingRow')?.classList.add('hidden');
       return;
     }
     const item = deck[vocabCursor % deck.length];
+    const card = getAnkiCard(item.id);
+    const meta = getAnkiStatusMeta(card);
     $('#vocabDeckBadge').textContent = item.level || vocabViewLang.toUpperCase();
+    if ($('#vocabAnkiStateBadge')) $('#vocabAnkiStateBadge').textContent = meta.label;
     $('#vocabCounter').textContent = `${(vocabCursor % deck.length) + 1} / ${deck.length}`;
     $('#vocabWord').textContent = item.word;
-    $('#vocabReading').textContent = `${item.reading} · ${item.meaning}`;
+    const rd = item.reading || window.HarukaLangEngine?.generateLocalReading(item.word, vocabViewLang) || '';
+    $('#vocabReading').textContent = rd ? `${rd} · ${item.meaning}` : (item.meaning || '');
     $('#vocabExMain').innerHTML = renderTappableText(item.example || '', vocabViewLang, item.example || '');
-    $('#vocabExKo').textContent = item.exampleKo;
+    $('#vocabExKo').textContent = item.exampleKo || '';
+
+    // Update dynamic Anki next-interval labels on the 4 buttons
+    if ($('#ankiIntAgain')) $('#ankiIntAgain').textContent = formatAnkiInterval(computeAnkiNext(card, 'again').intervalDays);
+    if ($('#ankiIntHard')) $('#ankiIntHard').textContent = formatAnkiInterval(computeAnkiNext(card, 'hard').intervalDays);
+    if ($('#ankiIntGood')) $('#ankiIntGood').textContent = formatAnkiInterval(computeAnkiNext(card, 'good').intervalDays);
+    if ($('#ankiIntEasy')) $('#ankiIntEasy').textContent = formatAnkiInterval(computeAnkiNext(card, 'easy').intervalDays);
+
+    $('#btnAnkiReveal')?.classList.toggle('hidden', ankiAnswerRevealed);
+    $('#vocabAnswerWrap')?.classList.toggle('hidden', !ankiAnswerRevealed);
+    $('#ankiRatingRow')?.classList.toggle('hidden', !ankiAnswerRevealed);
   }
 
   function openVocabModal() {
     closeDrawer();
     vocabViewLang = state.mode === 'opic' ? getCertExamLang() : (state.lang || 'ja');
     vocabCertFilter = '전체';
+    vocabAnkiFilter = 'all';
+    ankiAnswerRevealed = false;
     vocabCursor = 0;
     vocabListLimit = 80;
     renderVocabCard();
@@ -3133,11 +3287,13 @@
     state.conversations[targetConvKey] = msgs.filter((m) => m.role !== 'notice');
     const activeMsgs = state.conversations[targetConvKey];
 
-    // Slim history to last 4 turns with text/jp only for <1.5s ultra-fast TTFT!
+    // Slim history to last 4 turns & cap each turn to 320 chars so long chats never bloat tokens or timeout!
     const historySnapshot = activeMsgs
       .filter((m) => m.role === 'user' || m.role === 'ai')
       .slice(-4)
-      .map((m) => (m.role === 'user' ? { role: 'user', text: m.text } : { role: 'ai', jp: m.jp }));
+      .map((m) => (m.role === 'user'
+        ? { role: 'user', text: String(m.text || '').slice(0, 320) }
+        : { role: 'ai', jp: String(m.jp || '').slice(0, 320) }));
     const userMsg = {
       role: 'user',
       text: displayUserText,
@@ -3160,7 +3316,7 @@
         sendingPersonaId = null;
         $('#btnSend') && ($('#btnSend').disabled = false);
       }
-    }, 16000);
+    }, 26000);
     if (audioBase64) {
       isTranscribing = true;
       updateMicButtons();
@@ -3385,14 +3541,23 @@
           if (sErr?.name === 'AbortError') throw sErr;
         }
 
-        // Seamless fallback to /api/ai/reply-fast if stream didn't complete
+        // Seamless fallback to /api/ai/reply-fast (with 1 automatic silent retry on transient 502/503!)
         if (!fastData) {
-          const fastResp = await fetch('/api/ai/reply-fast', {
+          let fastResp = await fetch('/api/ai/reply-fast', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
             signal: controller.signal
           });
+          if (!fastResp.ok && (fastResp.status === 502 || fastResp.status === 503 || fastResp.status === 504)) {
+            await new Promise((r) => setTimeout(r, 450));
+            fastResp = await fetch('/api/ai/reply-fast', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+              signal: controller.signal
+            });
+          }
           if (!fastResp.ok) {
             const err = await fastResp.json().catch(() => ({}));
             throw new Error(err.error || err.message || `응답 오류 (${fastResp.status})`);
@@ -3522,6 +3687,7 @@
       if (restoreInputOnFail && !$('#chatInput').value.trim()) {
         $('#chatInput').value = userMessage;
       }
+      window.HarukaUX?.reportClientError('chat_error', err?.message || 'Unknown chat error', `mode=${targetMode}`, 0);
       showToast(err.message || '일시적인 오류가 발생했어요. 다시 시도해 주세요.');
     } finally {
       clearTimeout(sendWatchdog);
@@ -3893,11 +4059,15 @@
   function startMobileChunkLivePreview(actualMime, strictSpeakLang, existingPrefix) {
     if (mobileLiveSttTimer) clearInterval(mobileLiveSttTimer);
     mobileLiveSttInFlight = false;
+    let previewCalls = 0;
     mobileLiveSttTimer = setInterval(async () => {
       if (!userWantsRecording || mobileLiveSttInFlight || !audioChunks.length) return;
+      // Cap live previews to max 6 calls & <450KB so long 30-60s recordings never flood /api/stt rate limit!
+      if (previewCalls >= 6) return;
       const snapBlob = new Blob(audioChunks.slice(), { type: actualMime });
-      if (snapBlob.size < 1800) return;
+      if (snapBlob.size < 1800 || snapBlob.size > 450 * 1024) return;
       mobileLiveSttInFlight = true;
+      previewCalls += 1;
       try {
         const audioBase64 = await blobToBase64(snapBlob);
         if (!userWantsRecording) return;
@@ -3920,7 +4090,7 @@
       } finally {
         mobileLiveSttInFlight = false;
       }
-    }, 1600);
+    }, 2800);
   }
 
   function startLivePreviewRec(strictSpeakLang, existingPrefix) {
@@ -4233,11 +4403,23 @@
         dossierEl.classList.add('hidden');
       }
     }
-    $('#profileModal').classList.remove('hidden');
+    const show = () => {
+      if ($('#headerAvatar')) $('#headerAvatar').style.viewTransitionName = '';
+      if ($('#profileAvatar')) $('#profileAvatar').style.viewTransitionName = 'partner-avatar';
+      $('#profileModal').classList.remove('hidden');
+    };
+    if ($('#headerAvatar')) $('#headerAvatar').style.viewTransitionName = 'partner-avatar';
+    window.HarukaUX?.transition ? window.HarukaUX.transition(show) : show();
   }
 
   function closeProfileModal() {
-    $('#profileModal').classList.add('hidden');
+    const hide = () => {
+      if ($('#profileAvatar')) $('#profileAvatar').style.viewTransitionName = '';
+      if ($('#headerAvatar')) $('#headerAvatar').style.viewTransitionName = 'partner-avatar';
+      $('#profileModal').classList.add('hidden');
+      setTimeout(() => { if ($('#headerAvatar')) $('#headerAvatar').style.viewTransitionName = ''; }, 350);
+    };
+    window.HarukaUX?.transition ? window.HarukaUX.transition(hide) : hide();
   }
 
   function renderSilenceSecChips() {
@@ -4363,6 +4545,7 @@
     updatePhraseCountBadge();
     renderDrawerState();
     $('#modeDrawer').classList.remove('hidden');
+    window.HarukaUX?.staggerChildren($('#modeDrawer .drawer-body'), '.toss-item');
   }
 
   function closeDrawer() {
@@ -4693,6 +4876,27 @@
         stopVocabAutoPlay();
         vocabCertFilter = b.dataset.vcert;
         vocabCursor = 0;
+        ankiAnswerRevealed = false;
+        renderVocabCard();
+      });
+    }
+    if ($('#ankiStatusBar')) {
+      $('#ankiStatusBar').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-anki-filter]');
+        if (!b) return;
+        stopVocabAutoPlay();
+        vocabAnkiFilter = b.dataset.ankiFilter || 'all';
+        vocabCursor = 0;
+        vocabListLimit = 80;
+        ankiAnswerRevealed = false;
+        renderVocabCard();
+      });
+    }
+    if ($('#btnAnkiReveal')) {
+      $('#btnAnkiReveal').addEventListener('click', () => {
+        ankiAnswerRevealed = true;
+        window.HarukaUX?.playSound('tap');
+        window.HarukaUX?.haptic('light');
         renderVocabCard();
       });
     }
@@ -4730,13 +4934,19 @@
         if (peek) { peek.classList.toggle('peeked'); return; }
         const sp = e.target.closest('.btn-wb-speak');
         if (sp) { speak(sp.dataset.word, null, vocabViewLang); return; }
-        const ms = e.target.closest('.btn-wb-mission');
-        if (ms) {
-          const w = ms.dataset.word;
-          if (w && !activeMissionWords.includes(w)) {
-            activeMissionWords = [w, ...activeMissionWords].slice(0, 3);
-            showToast(`🎯 "${w}" 단어를 대화 중 사용해 보세요!`);
+        const rst = e.target.closest('.btn-wb-reset-anki');
+        if (rst) {
+          const rid = rst.dataset.ankiReset;
+          if (rid && ankiCardStore[rid]) {
+            delete ankiCardStore[rid];
+            delete vocabSrsMap[rid];
+            writeLocalJson(LS_ANKI_KEY, ankiCardStore);
+            writeLocalJson(LS_VOCAB_SRS_KEY, vocabSrsMap);
+            updateAnkiStatusCounts();
+            renderVocabList();
+            showToast('↺ 새 단어로 초기화했어요.');
           }
+          return;
         }
       });
     }
@@ -4845,16 +5055,6 @@
         if (item) speak(item.example || item.word, null, vocabViewLang, null, 0.75);
       });
     }
-    document.querySelectorAll('#vocabModal [data-sm2]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const deck = getFilteredVocabDeck();
-        const item = deck[vocabCursor % Math.max(1, deck.length)];
-        if (item) {
-          vocabSrsMap[item.id] = btn.dataset.sm2;
-          writeLocalJson(LS_VOCAB_SRS_KEY, vocabSrsMap);
-        }
-      });
-    });
     if ($('#btnShareReport')) {
       $('#btnShareReport').addEventListener('click', async () => {
         const txt = `🌸 Haruka V2 오늘의 학습 리포트\n• 평균 자연스러움: ${$('#reportAvgScore').textContent}\n• 연속 출석: ${$('#reportStreak').textContent}\n• 오늘의 BEST 표현: ${$('#reportBestJp').textContent}`;
@@ -5244,28 +5444,28 @@
 
       const sm2Btn = e.target.closest('.sm2-btn');
       if (sm2Btn) {
-        const rating = sm2Btn.dataset.sm2 === 'easy' ? 4 : (sm2Btn.dataset.sm2 === 'good' ? 3 : 1);
-        const fsrsKey = 'haruka_v2_fsrs_v1';
-        let fsrsStore = {};
-        try { fsrsStore = JSON.parse(localStorage.getItem(fsrsKey) || '{}'); } catch (_) {}
-        const wordId = `${vocabViewLang}:${vocabCursor}`;
-        const prev = fsrsStore[wordId] || { s: 1.0, d: 5.0, reps: 0 };
-        // Pure-JS FSRS stability & difficulty update (MIT math)
-        const nextD = Math.min(10, Math.max(1, prev.d - 0.65 * (rating - 3)));
-        let nextS = prev.s;
-        if (rating === 1) nextS = 0.007; // ~10 min lapse
-        else if (prev.reps === 0) nextS = rating === 4 ? 5.5 : 1.5;
-        else nextS = Number((prev.s * (rating === 4 ? 2.6 : 1.85) * (1.15 - nextD * 0.03)).toFixed(2));
-        fsrsStore[wordId] = { s: nextS, d: Number(nextD.toFixed(2)), reps: rating === 1 ? 0 : prev.reps + 1, due: Date.now() + nextS * 86400000 };
-        try { localStorage.setItem(fsrsKey, JSON.stringify(fsrsStore)); } catch (_) {}
-
-        vocabCursor += 1;
+        const rating = sm2Btn.dataset.sm2 || 'good';
+        const deck = getFilteredVocabDeck();
+        const item = deck[vocabCursor % Math.max(1, deck.length)];
+        if (item) {
+          const prev = getAnkiCard(item.id);
+          const next = computeAnkiNext(prev, rating);
+          ankiCardStore[item.id] = next;
+          vocabSrsMap[item.id] = rating;
+          writeLocalJson(LS_ANKI_KEY, ankiCardStore);
+          writeLocalJson(LS_VOCAB_SRS_KEY, vocabSrsMap);
+          const ivLbl = formatAnkiInterval(next.intervalDays);
+          const stName = rating === 'again' ? '🔴 모름' : (rating === 'hard' ? '🟠 어려움' : (rating === 'easy' ? '🏆 외움' : '🟢 안다'));
+          showToast(`${stName} · ${ivLbl} 뒤 복습`, 2200);
+        }
+        // Only advance cursor if item stays in current filtered deck; otherwise next item shifts into current index
+        const nextDeck = getFilteredVocabDeck();
+        if (nextDeck.length === deck.length) vocabCursor += 1;
+        ankiAnswerRevealed = false;
         markRoutineStep('vocab');
-        window.HarukaUX?.playSound(rating === 1 ? 'tap' : 'ok');
+        window.HarukaUX?.playSound(rating === 'again' ? 'tap' : 'ok');
         window.HarukaUX?.haptic('light');
         renderVocabCard();
-        const label = rating === 1 ? 'FSRS · 10분 뒤 재복습' : `FSRS · ${Math.max(1, Math.round(nextS))}일 뒤 최적 복습`;
-        showToast(label, 1400);
         return;
       }
 

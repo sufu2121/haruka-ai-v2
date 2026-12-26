@@ -18,6 +18,37 @@ const ANALYTICS_FILE = path.join(DATA_DIR, 'analytics.jsonl');
 const ALLOWED_FUNNEL_STEPS = new Set(['app_open', 'first_msg', 'voice_used', 'word_lookup', 'shadowing_done', 'vocab_opened', 'diary_saved', 'call_started']);
 const funnelCounts = {};
 const recentClientErrors = [];
+const recentServerErrors = [];
+const ERROR_WEBHOOK_URL = (process.env.ERROR_WEBHOOK_URL || '').trim();
+let lastWebhookAlertAt = 0;
+
+function recordServerError(route, status, detail) {
+  const entry = {
+    ts: new Date().toISOString(),
+    route: stripSingleLine(route || '', 80),
+    status: Number(status) || 500,
+    message: stripSingleLine(detail || 'Unknown error', 220)
+  };
+  recentServerErrors.unshift(entry);
+  if (recentServerErrors.length > 100) recentServerErrors.length = 100;
+  // Optional instant push alert via Discord/Slack webhook (rate-limited 1 alert/60s)
+  if (ERROR_WEBHOOK_URL && /^https:\/\/(discord\.com|discordapp\.com|hooks\.slack\.com)\//i.test(ERROR_WEBHOOK_URL)) {
+    const now = Date.now();
+    if (now - lastWebhookAlertAt >= 60000) {
+      lastWebhookAlertAt = now;
+      const body = JSON.stringify({
+        content: `🚨 **[Haruka V2 Error]** \`${entry.status}\` ${entry.route}\n> ${entry.message}`,
+        text: `🚨 [Haruka V2 Error] ${entry.status} ${entry.route} — ${entry.message}`
+      });
+      requestBuffer(ERROR_WEBHOOK_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        timeout: 4000
+      }).catch(() => {});
+    }
+  }
+}
 
 const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim().replace(/^["']|["']$/g, '').replace(/\/+$/, '');
 const SUPABASE_ANON_KEY = (process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || '').trim().replace(/^["']|["']$/g, '');
@@ -1387,7 +1418,13 @@ async function handleTTS(req, res, parsedUrl) {
     }
   }
 
-  // 3) Microsoft Edge Neural TTS (Free fallback when DASHSCOPE_API_KEY is unset)
+  // Commercial-safe TTS enforcement: block unofficial consumer endpoints (Edge WebSocket / Google Translate scrape) by default!
+  // Only official commercial APIs (Google Cloud TTS, Alibaba Qwen3-TTS) run in production; client gracefully falls back to OS-native Web Speech API.
+  if (process.env.ALLOW_UNOFFICIAL_TTS !== '1') {
+    return sendJson(res, 503, { error: 'OFFICIAL_TTS_UNAVAILABLE', fallbackToDeviceSpeech: true });
+  }
+
+  // Optional local-only fallback (disabled in production)
   const edgeKey = `ed:${edgeVoice}:${pitchHz}:${rate.toFixed(2)}:${text}`;
   try {
     const mp3 = await fetchOrCoalesceTts(edgeKey, () => synthesizeEdgeNeural(text, edgeVoice, rate, pitchHz));
@@ -1431,12 +1468,13 @@ async function handleTTS(req, res, parsedUrl) {
 
 function buildGeminiContents(rawHistory, userMessage, audioPart = null) {
   const turns = [];
-  const items = Array.isArray(rawHistory) ? rawHistory.slice(-6) : [];
+  const items = Array.isArray(rawHistory) ? rawHistory.slice(-4) : [];
 
   for (const m of items) {
     if (!m || typeof m !== 'object') continue;
     const role = m.role === 'user' ? 'user' : (m.role === 'ai' || m.role === 'model' ? 'model' : null);
-    const text = stripControlChars(role === 'user' ? m.text : (m.jp || m.text), 1000);
+    // Cap each history turn to 320 chars so long conversations never bloat tokens or cause timeout/JSON truncation
+    const text = stripControlChars(role === 'user' ? m.text : (m.jp || m.text), 320);
     if (!role || !text) continue;
 
     if (turns.length === 0 && role === 'model') {
@@ -1522,6 +1560,7 @@ async function callGeminiJsonWithFailover({
   apiKey
 }) {
   let lastErr = null;
+  let effectiveMaxTokens = maxOutputTokens;
 
   for (let i = 0; i < models.length; i++) {
     const model = models[i];
@@ -1530,7 +1569,7 @@ async function callGeminiJsonWithFailover({
       responseMimeType: 'application/json',
       responseSchema,
       temperature,
-      maxOutputTokens
+      maxOutputTokens: effectiveMaxTokens
     };
     if (/gemini-(2\.5|3\.)/i.test(model)) {
       generationConfig.thinkingConfig = { thinkingBudget: 0 };
@@ -1585,7 +1624,15 @@ async function callGeminiJsonWithFailover({
           .replace(/^```(?:json)?\s*/i, '')
           .replace(/\s*```$/i, '')
           .trim();
-        const parsedJson = JSON.parse(cleaned);
+        let parsedJson;
+        try {
+          parsedJson = JSON.parse(cleaned);
+        } catch (parseErr) {
+          if (finishReason === 'MAX_TOKENS') {
+            effectiveMaxTokens = Math.min(1400, effectiveMaxTokens + 280);
+          }
+          throw parseErr;
+        }
         if (!parsedJson || typeof parsedJson !== 'object') {
           throw new Error('Malformed JSON object from model');
         }
@@ -1618,6 +1665,8 @@ async function callGeminiJsonWithFailover({
   finalErr.statusCode = lastErr?.statusCode && lastErr.statusCode >= 400 && lastErr.statusCode < 600
     ? lastErr.statusCode
     : 503;
+  finalErr.isUserFriendly = true;
+  recordServerError('gemini_failover', finalErr.statusCode, lastErr?.message || finalErr.message);
   throw finalErr;
 }
 
@@ -2512,6 +2561,7 @@ async function handleApi(req, res, parsedUrl) {
         ...aggregateAnalytics(events),
         funnelCounts: { ...funnelCounts },
         recentClientErrors: recentClientErrors.slice(0, 20),
+        recentServerErrors: recentServerErrors.slice(0, 20),
         ttsDiag: {
           googleTtsEnabled: Boolean(GOOGLE_TTS_API_KEY),
           qwenTtsEnabled: Boolean(DASHSCOPE_API_KEY),
@@ -2726,14 +2776,23 @@ reading (Hiragana/Pinyin/IPA), meaning (<=30 chars in ${uiLangNames[uiLang]}), e
   if (req.method === 'POST' && pathname === '/api/stt') {
     const rl = checkRateLimit(ip, 'stt', 40, 60000);
     if (!rl.allowed) {
-      return sendJson(res, 429, { error: '음성 인식 요청이 너무 빠릅니다.' }, { 'Retry-After': String(rl.retryAfterSec) });
+      return sendJson(res, 429, { error: '음성 인식 요청이 너무 빠릅니다. 잠시 후 다시 말해 주세요.' }, { 'Retry-After': String(rl.retryAfterSec) });
     }
     const body = await readRequestBody(req, 6 * 1024 * 1024);
     const audio = validateAndCleanAudioInput(body.audioBase64, body.audioMimeType);
-    if (!audio) return sendJson(res, 400, { error: '오디오 데이터가 비어 있습니다.' });
+    if (!audio) return sendJson(res, 200, { text: '', empty: true, engine: 'none' });
     const lang = ['ja', 'en', 'ko', 'zh', 'es'].includes(body.lang) ? body.lang : 'ja';
-    const text = await transcribeWithGroqWhisper(audio.audioBase64, audio.mimeType, lang);
-    return sendJson(res, 200, { text, engine: 'groq-whisper-v3-turbo' });
+    try {
+      const text = await transcribeWithGroqWhisper(audio.audioBase64, audio.mimeType, lang);
+      return sendJson(res, 200, { text, empty: !text, engine: 'groq-whisper-v3-turbo' });
+    } catch (sttErr) {
+      // Silent or unreadable audio chunk -> graceful empty response instead of HTTP 500!
+      if (sttErr?.statusCode === 400 || sttErr?.statusCode === 422) {
+        return sendJson(res, 200, { text: '', empty: true, engine: 'groq-empty' });
+      }
+      recordServerError('/api/stt', sttErr?.statusCode || 503, sttErr?.message || 'STT error');
+      return sendJson(res, 503, { error: '음성 인식이 일시적으로 지연되었어요. 다시 한 번 말씀해 주세요.', empty: true });
+    }
   }
 
 const CERT_ROLE_MAP = {
@@ -2840,7 +2899,7 @@ REPLY: <your natural reply strictly in ${uiLangNames[lang]}>
 ${readingLine}TRANSLATION: <natural translation of REPLY in ${uiLangNames[uiLang]}>`;
 
     const contents = buildGeminiContents(body.history, rawMsg, null);
-    const generationConfig = { temperature: 0.7, maxOutputTokens: 280 };
+    const generationConfig = { temperature: 0.7, maxOutputTokens: 420 };
     if (/gemini-(2\.5|3\.)/i.test(model)) {
       generationConfig.thinkingConfig = { thinkingBudget: 0 };
     }
@@ -2873,7 +2932,7 @@ ${readingLine}TRANSLATION: <natural translation of REPLY in ${uiLangNames[uiLang
         'Content-Type': 'application/json; charset=utf-8',
         'Content-Length': Buffer.byteLength(payloadStr)
       },
-      timeout: 8000
+      timeout: 11000
     }, (upRes) => {
       if (upRes.statusCode < 200 || upRes.statusCode >= 300) {
         res.write(`data: ${JSON.stringify({ error: `HTTP_${upRes.statusCode}`, fallback: true })}\n\n`);
@@ -3049,8 +3108,8 @@ newMemory: 1 short user fact in ${uiLangNames[uiLang]} or "".${memoryContext ? `
         contents,
         responseSchema: fastSchema,
         temperature: 0.7,
-        maxOutputTokens: 300,
-        timeoutMs: 6000,
+        maxOutputTokens: 520,
+        timeoutMs: 11000,
         apiKey
       }));
       // Automatic 1-shot retry if LLM slipped into the wrong language!
@@ -3062,8 +3121,8 @@ newMemory: 1 short user fact in ${uiLangNames[uiLang]} or "".${memoryContext ? `
           contents,
           responseSchema: fastSchema,
           temperature: 0.35,
-          maxOutputTokens: 300,
-          timeoutMs: 6000,
+          maxOutputTokens: 520,
+          timeoutMs: 11000,
           apiKey
         }));
       }
@@ -3417,8 +3476,8 @@ newMemory: 1 short user fact in ${uiLangNames[uiLang]} or "".${memoryContext ? `
         contents,
         responseSchema,
         temperature: 0.75,
-        maxOutputTokens: audio ? 760 : 620,
-        timeoutMs: audio ? 12000 : 9000,
+        maxOutputTokens: audio ? 960 : 760,
+        timeoutMs: audio ? 15000 : 12000,
         apiKey
       }));
     } catch (err) {
@@ -3426,6 +3485,18 @@ newMemory: 1 short user fact in ${uiLangNames[uiLang]} or "".${memoryContext ? `
         return sendJson(res, 200, buildPolicyBlockResponse(rawMsg, 'policy'));
       }
       throw err;
+    }
+
+    if (audio && !rawMsg && !String(parsedJson?.userTranscript || '').trim()) {
+      return sendJson(res, 200, {
+        userTranscript: '(음성 인식 안됨)',
+        check: { status: 'natural', score10: 8.0, userKo: '목소리가 잘 들리지 않았어요.', naturalJp: '', naturalIpa: '', naturalReading: '', naturalKo: '', fixPoints: [], reasonKo: '조금 더 가까이서 또렷하게 말씀해 주시면 바로 알아들을게요!' },
+        reply: { jp: lang === 'en' ? "Sorry, I couldn't hear you clearly! Could you say that again?" : (lang === 'ja' ? 'ごめんね、声がちょっと聞き取りにくかったみたい！もう一度話してくれる？' : (lang === 'zh' ? '不好意思，刚才没太听清，可以再说一遍吗？' : (lang === 'es' ? '¡Perdón, no te escuché bien! ¿Puedes repetirlo?' : '죄송해요, 목소리가 잘 안 들렸어요! 한 번만 다시 말씀해 주실래요?'))), ipa: '', reading: '', ko: '죄송해요, 목소리가 잘 들리지 않았어요! 한 번만 다시 말씀해 주실래요?' },
+        suggestions: [],
+        newMemory: '',
+        modelUsed,
+        tokenUsage
+      });
     }
 
     const normalized = normalizeChatResponse(parsedJson, rawMsg, Boolean(audio && !rawMsg));
@@ -3585,7 +3656,12 @@ const server = http.createServer(async (req, res) => {
   } catch (err) {
     console.error('[Server Error]:', err.message);
     const status = (err && Number.isInteger(err.statusCode) && err.statusCode >= 400 && err.statusCode < 600) ? err.statusCode : 500;
-    const safeMsg = status < 500 ? (err.message || '요청을 처리할 수 없습니다.') : '일시적인 서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
+    if (status >= 500) {
+      recordServerError(req.url || 'unknown', status, err?.message || 'Unhandled server error');
+    }
+    const safeMsg = (status < 500 || err?.isUserFriendly)
+      ? (err.message || '요청을 처리할 수 없습니다.')
+      : '일시적인 서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.';
     if (!res.headersSent) {
       sendJson(res, status, { error: safeMsg });
     } else if (!res.writableEnded) {
@@ -3595,7 +3671,7 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.headersTimeout = 15000;
-server.requestTimeout = 25000;
+server.requestTimeout = 35000;
 server.keepAliveTimeout = 5000;
 
 async function gracefulShutdown() {

@@ -540,6 +540,18 @@
 
         <hr class="settings-divider" />
 
+        <details class="license-details" style="font-size:0.76rem;color:var(--ink-muted,#6E6E73);line-height:1.55;margin-bottom:10px;">
+          <summary style="cursor:pointer;font-weight:700;color:var(--ink,#1D1D1F);padding:4px 0;">📜 오픈소스 라이선스 및 출처 고지</summary>
+          <div style="margin-top:8px;padding:10px 12px;border-radius:12px;background:rgba(0,0,0,0.03);display:flex;flex-direction:column;gap:6px;">
+            <div><strong>• 일본어 어휘:</strong> EDRDG JMdict/EDICT 및 오픈소스 JLPT 어휘 목록 기반 (CC BY-SA 4.0)</div>
+            <div><strong>• 중국어 어휘:</strong> MDBG CC-CEDICT 및 오픈소스 HSK 어휘 목록 기반 (CC BY-SA 4.0)</div>
+            <div><strong>• 영어·스페인어·한국어 어휘:</strong> Hermit Dave FrequencyWords / OpenSubtitles 어휘 빈도 통계 기반 (MIT / CC BY-SA 4.0)</div>
+            <div><strong>• 음성(TTS) · 음성인식(STT):</strong> Google Cloud TTS · Alibaba Cloud Qwen3-TTS · Groq Whisper (Apache 2.0) · 기기 내장 Web Speech API</div>
+            <div><strong>• 폰트 · 아이콘:</strong> Pretendard &amp; Noto Sans JP (SIL OFL 1.1) · Lucide 스타일 선형 SVG (ISC 호환)</div>
+            <div><strong>• 상표권 면책:</strong> OPIc, IELTS, JLPT, HSKK, DELE, TOPIK은 각 공식 주관 기관의 등록 상표이며, 자격증 모드는 공식 시험과 무관한 독립 연습 기능입니다.</div>
+          </div>
+        </details>
+
         <div class="settings-footer-link">
           <button id="btnAdminStats" class="stats-link" type="button">🔒 관리자 설정 · 통계 (PIN)</button>
           <div id="adminPinRow" class="admin-pin-row hidden">
@@ -618,35 +630,48 @@
           <button class="wb-tab" data-vlang="ko" type="button">🇰🇷 한국어</button>
         </div>
         <div class="wb-cert-chips" id="vocabCertTabs" role="group" aria-label="자격증·급수 필터"></div>
+        <div class="anki-status-bar" id="ankiStatusBar" role="group" aria-label="Anki 암기 상태 필터">
+          <button class="anki-stat-pill active" data-anki-filter="all" type="button">전체 <strong id="ankiCntAll">0</strong></button>
+          <button class="anki-stat-pill due" data-anki-filter="due" type="button">⏰ 오늘 복습 <strong id="ankiCntDue">0</strong></button>
+          <button class="anki-stat-pill new" data-anki-filter="new" type="button">🔵 새 단어 <strong id="ankiCntNew">0</strong></button>
+          <button class="anki-stat-pill again" data-anki-filter="unknown" type="button">🔴 모름 <strong id="ankiCntUnknown">0</strong></button>
+          <button class="anki-stat-pill good" data-anki-filter="known" type="button">🟢 안다 <strong id="ankiCntKnown">0</strong></button>
+          <button class="anki-stat-pill mastered" data-anki-filter="mastered" type="button">🏆 외움 <strong id="ankiCntMastered">0</strong></button>
+        </div>
         <div class="wb-mode-tabs" id="vocabModeTabs" role="tablist">
-          <button class="wb-mode-btn active" data-vmode="card" type="button">🃏 플래시카드</button>
-          <button class="wb-mode-btn" data-vmode="list" type="button">📋 전체 단어장</button>
+          <button class="wb-mode-btn active" data-vmode="card" type="button">🃏 Anki 암기</button>
+          <button class="wb-mode-btn" data-vmode="list" type="button">📋 단어장 목록</button>
           <button class="wb-mode-btn" data-vmode="auto" type="button">🎧 자동 듣기</button>
         </div>
       </div>
       <div class="modal-body v2-body fullscreen-list-body">
-        <!-- Mode 1: SRS Flashcard -->
+        <!-- Mode 1: Anki-Style SRS Flashcard (Front -> Reveal -> 4-Button SM-2/FSRS) -->
         <div id="vocabCardPanel">
           <div class="vocab-top-row">
             <span class="v2-pill rose" id="vocabDeckBadge">JLPT N3</span>
+            <span class="v2-pill" id="vocabAnkiStateBadge">🔵 새 단어</span>
             <span class="v2-pill" id="vocabCounter">1 / 5</span>
           </div>
-          <div class="vocab-flashcard" id="vocabFlashcard">
+          <div class="vocab-flashcard anki-card" id="vocabFlashcard">
             <div class="vocab-word" id="vocabWord">せっかく</div>
-            <div class="vocab-reading" id="vocabReading">셋카쿠 · 모처럼, 기껏</div>
-            <div class="vocab-ex-box">
-              <div class="vocab-ex-main" id="vocabExMain"></div>
-              <div class="vocab-ex-ko" id="vocabExKo"></div>
-            </div>
-            <div class="vocab-audio-row">
+            <div class="vocab-audio-row" style="margin-top:6px;">
               <button class="v2-pill rose clickable" id="btnVocabSpeak" type="button">🔊 원어민 발음</button>
               <button class="v2-pill clickable" id="btnVocabSlow" type="button">0.75x 느리게</button>
             </div>
+            <button id="btnAnkiReveal" class="anki-reveal-btn" type="button">👀 정답 · 뜻 보기 (터치)</button>
+            <div id="vocabAnswerWrap" class="anki-answer-wrap hidden">
+              <div class="vocab-reading" id="vocabReading">셋카쿠 · 모처럼, 기껏</div>
+              <div class="vocab-ex-box">
+                <div class="vocab-ex-main" id="vocabExMain"></div>
+                <div class="vocab-ex-ko" id="vocabExKo"></div>
+              </div>
+            </div>
           </div>
-          <div class="sm2-row">
-            <button class="sm2-btn" data-sm2="again" type="button">몰라요 (오답)</button>
-            <button class="sm2-btn rose" data-sm2="good" type="button">애매 (1일)</button>
-            <button class="sm2-btn green" data-sm2="easy" type="button">완벽 ✓ (7일)</button>
+          <div class="sm2-row anki-4-row hidden" id="ankiRatingRow">
+            <button class="sm2-btn anki-again" data-sm2="again" type="button"><span>다시</span><small id="ankiIntAgain">10분</small></button>
+            <button class="sm2-btn anki-hard" data-sm2="hard" type="button"><span>어려움</span><small id="ankiIntHard">12시간</small></button>
+            <button class="sm2-btn anki-good" data-sm2="good" type="button"><span>알맞음</span><small id="ankiIntGood">1일</small></button>
+            <button class="sm2-btn anki-easy" data-sm2="easy" type="button"><span>쉬움 ✓</span><small id="ankiIntEasy">4일</small></button>
           </div>
         </div>
 
@@ -1061,6 +1086,17 @@
           <div class="shadow-diff-line" id="shadowDiffTokens"></div>
         </div>
       </div>
+    </div>
+  </div>
+
+  <div id="offlineNetBanner" class="offline-net-banner hidden" role="status">📡 오프라인 상태예요 · 인터넷이 연결되면 자동으로 복구됩니다</div>
+
+  <!-- Image 3 #4: Fatal Error Recovery Screen (Never leave a blank white screen) -->
+  <div id="appRecoveryOverlay" class="app-recovery-overlay hidden" role="alertdialog" aria-modal="true" aria-label="화면 복구 안내">
+    <div class="app-recovery-card">
+      <div class="app-recovery-title">잠시 화면을 불러오지 못했어요</div>
+      <p class="app-recovery-desc">네트워크 연결이 불안정하거나 일시적인 오류가 발생했습니다. 아래 버튼을 누르면 바로 복구됩니다.</p>
+      <button id="btnAppRecoveryReload" class="primary-btn full" type="button">다시 시도</button>
     </div>
   </div>
 

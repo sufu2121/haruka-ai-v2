@@ -125,9 +125,14 @@
         <div id="funnelBars"></div>
       </div>
       <div class="card">
-        <h2>🛡️ 실시간 클라이언트 에러 모니터</h2>
+        <h2>🛡️ 프론트엔드 JS · API 오류 모니터</h2>
         <div id="clientErrorList"></div>
       </div>
+    </section>
+
+    <section class="card">
+      <h2>🚨 서버(5xx · AI · STT) 오류 로그 (최근 20건)</h2>
+      <div id="serverErrorList"></div>
     </section>
   </div>
 
@@ -270,7 +275,20 @@
                   <div class="note" style="color:#DC2626;word-break:break-all;">${escapeHtml(er.message)}${er.source ? ` (${escapeHtml(er.source)}:${Number(er.line) || 0})` : ''}</div>
                 </div>
               `).join('')
-            : '<p class="note" style="color:#16A34A;font-weight:600;">✓ 수집된 클라이언트 JS 에러가 0건입니다.</p>';
+            : '<p class="note" style="color:#16A34A;font-weight:600;">✓ 수집된 프론트엔드 오류가 0건입니다.</p>';
+        }
+
+        const sErrs = Array.isArray(d.recentServerErrors) ? d.recentServerErrors : [];
+        const sErrBox = document.getElementById('serverErrorList');
+        if (sErrBox) {
+          sErrBox.innerHTML = sErrs.length
+            ? sErrs.slice(0, 12).map((er) => `
+                <div class="bar-row" style="padding-bottom:6px;border-bottom:1px solid var(--line);">
+                  <div class="bar-meta"><strong>[HTTP ${Number(er.status) || 500} · ${escapeHtml(er.route)}]</strong><span>${escapeHtml(String(er.ts || '').slice(11, 19))}</span></div>
+                  <div class="note" style="color:#B91C1C;word-break:break-all;">${escapeHtml(er.message)}</div>
+                </div>
+              `).join('')
+            : '<p class="note" style="color:#16A34A;font-weight:600;">✓ 수집된 서버 5xx/AI/STT 오류가 0건입니다.</p>';
         }
       } catch (_) {
         errEl.textContent = '⚠️ 서버 연결에 실패했습니다.';

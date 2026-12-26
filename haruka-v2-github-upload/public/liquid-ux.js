@@ -443,12 +443,41 @@
   function bindGlobalErrorMonitor() {
     window.addEventListener('error', (e) => {
       reportClientError('onerror', e.message || 'Script error', e.filename || '', e.lineno || 0);
+      // Image 3 #4: Never leave user on a blank white screen if initial chat stream failed to mount
+      const chatEl = document.getElementById('chatMessages');
+      if (chatEl && chatEl.children.length === 0) {
+        document.getElementById('appRecoveryOverlay')?.classList.remove('hidden');
+      }
     });
     window.addEventListener('unhandledrejection', (e) => {
       const reason = e.reason;
       const msg = reason && typeof reason === 'object' ? (reason.message || String(reason)) : String(reason || 'Promise rejection');
       if (/AbortError|The play\(\) request was interrupted/i.test(msg)) return;
       reportClientError('rejection', msg, '', 0);
+    });
+    // Offline/Online live recovery banner
+    const syncNetBanner = () => {
+      const b = document.getElementById('offlineNetBanner');
+      if (b) b.classList.toggle('hidden', navigator.onLine !== false);
+    };
+    window.addEventListener('offline', syncNetBanner);
+    window.addEventListener('online', syncNetBanner);
+    syncNetBanner();
+    const retryBtn = document.getElementById('btnAppRecoveryReload');
+    if (retryBtn) retryBtn.addEventListener('click', () => window.location.reload());
+  }
+
+  // Image 2 #1: Staggered entrance animation helper (28ms per item)
+  function staggerChildren(container, selector = ':scope > *') {
+    if (!container) return;
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const items = container.querySelectorAll(selector);
+    items.forEach((el, idx) => {
+      if (idx > 14) return;
+      el.style.setProperty('--stagger-i', String(idx));
+      el.classList.remove('ux-stagger-in');
+      void el.offsetWidth;
+      el.classList.add('ux-stagger-in');
     });
   }
 
@@ -502,11 +531,16 @@
       const t = e.touches[0];
       const dx = t.clientX - startX;
       const dy = t.clientY - startY;
-      if (activeModalCard && dy > 16 && Math.abs(dy) > Math.abs(dx)) {
-        activeModalCard.style.transform = `translateY(${Math.min(dy * 0.6, 160)}px)`;
+      if (activeModalCard && dy > 10 && Math.abs(dy) > Math.abs(dx)) {
+        // iOS-style exponential rubber-banding resistance (Image 2: Rubber-banding)
+        const damped = 185 * (1 - Math.exp(-dy / 220));
+        activeModalCard.style.transition = 'none';
+        activeModalCard.style.transform = `translateY(${damped.toFixed(1)}px)`;
       } else if (activeBubble && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.4) {
-        const clamped = Math.max(-52, Math.min(52, dx * 0.45));
-        activeBubble.style.transform = `translateX(${clamped}px)`;
+        const sign = dx >= 0 ? 1 : -1;
+        const dampedX = sign * 54 * (1 - Math.exp(-Math.abs(dx) / 95));
+        activeBubble.style.transition = 'none';
+        activeBubble.style.transform = `translateX(${dampedX.toFixed(1)}px)`;
       }
     }, { passive: true });
 
@@ -516,8 +550,9 @@
       const dx = t.clientX - startX;
       const dy = t.clientY - startY;
 
-      // Modal drag-down to close
+      // Modal drag-down to close with elastic spring snap-back
       if (activeModalCard) {
+        activeModalCard.style.transition = 'transform 0.34s cubic-bezier(0.34, 1.32, 0.64, 1)';
         activeModalCard.style.transform = '';
         if (dy > 85 && Math.abs(dy) > Math.abs(dx)) {
           const closeBtn = activeModalCard.querySelector('.close-btn');
@@ -530,8 +565,9 @@
         return;
       }
 
-      // AI bubble swipe right = replay audio, swipe left = save phrase
+      // AI bubble swipe right = replay audio, swipe left = save phrase (elastic spring snap-back)
       if (activeBubble) {
+        activeBubble.style.transition = 'transform 0.32s cubic-bezier(0.34, 1.3, 0.64, 1)';
         activeBubble.style.transform = '';
         if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy) * 1.5) {
           const row = activeBubble.closest('.msg.ai');
@@ -629,6 +665,7 @@
     applyTheme,
     transition,
     flipAnimate,
+    staggerChildren,
     renderAudioWaveform,
     startLiveWaveform,
     trackFunnel,
