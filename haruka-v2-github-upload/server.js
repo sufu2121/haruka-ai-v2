@@ -3231,26 +3231,32 @@ newMemory: 1 short user fact in ${uiLangNames[uiLang]} or "".${memoryContext ? `
       }
     };
     const prompt = userEntry
-      ? `Polish the user's diary draft into a warm, authentic native ${langNames[lang]} diary entry (2-4 sentences).
-- title: Short poetic Korean title
-- diaryText: Natural native ${langNames[lang]} diary
-- diaryKo: Warm Korean translation
-- keyPhrase: 1 standout native expression + Korean meaning
-- tip: 1 concise Korean coaching tip on what made it sound more native`
-      : `Write a warm 3-sentence personal daily diary entry in ${langNames[lang]} based on today's chat.
-- title: Short Korean title
-- diaryText: 3 natural ${langNames[lang]} diary sentences
-- diaryKo: Korean translation
-- keyPhrase: 1 standout expression + Korean meaning
-- tip: 1 short Korean encouragement`;
+      ? `You are a strict, minimal grammar proofreader for ${langNames[lang]}.
+CRITICAL ANTI-HALLUCINATION RULE:
+- ONLY fix grammar, tense, spelling, articles, or clearly unnatural phrasing in the user's draft.
+- NEVER invent new details, emotions, adjectives, backstory, idioms, or extra sentences that the user did NOT write!
+- Keep the EXACT same sentence count and factual meaning (Example: "I eat dinner" -> "I ate dinner." NOT a long paragraph!).
+- If the user wrote in Korean/mixed language, translate it faithfully into plain ${langNames[lang]} without adding extra story.
+Fields:
+- title: Plain, factual short Korean title based ONLY on what the user wrote (no exaggeration)
+- diaryText: Minimally grammar-corrected ${langNames[lang]} text
+- diaryKo: Faithful, plain Korean translation of diaryText
+- keyPhrase: Main grammar fix point (e.g., "eat → ate (과거 시제)") or "문법이 이미 자연스러워요"
+- tip: 1 concise Korean grammar note explaining ONLY what was fixed`
+      : `Summarize today's chat into a plain, concise 2-3 sentence diary entry in ${langNames[lang]} without exaggerating.
+- title: Plain short Korean title
+- diaryText: Concise ${langNames[lang]} diary (2-3 sentences)
+- diaryKo: Plain Korean translation
+- keyPhrase: 1 useful expression from the diary + Korean meaning
+- tip: 1 short Korean note`;
     const { parsedJson } = await callGeminiJsonWithFailover({
       models: attempts,
       systemInstruction: prompt,
       contents: [{ role: 'user', parts: [{ text: sourceText }] }],
       responseSchema: schema,
-      temperature: 0.65,
-      maxOutputTokens: 320,
-      timeoutMs: 7500,
+      temperature: userEntry ? 0.2 : 0.5,
+      maxOutputTokens: 340,
+      timeoutMs: 9000,
       apiKey
     });
     return sendJson(res, 200, parsedJson || {});

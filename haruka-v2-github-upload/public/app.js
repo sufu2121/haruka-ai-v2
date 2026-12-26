@@ -2081,15 +2081,22 @@
       else if (c.state === 'mastered') { mas += 1; if (c.dueAt <= now) due += 1; }
       else { knw += 1; if (c.dueAt <= now) due += 1; }
     }
-    if ($('#ankiCntAll')) $('#ankiCntAll').textContent = String(certDeck.length);
-    if ($('#ankiCntDue')) $('#ankiCntDue').textContent = String(due);
-    if ($('#ankiCntNew')) $('#ankiCntNew').textContent = String(nw);
-    if ($('#ankiCntUnknown')) $('#ankiCntUnknown').textContent = String(unk);
-    if ($('#ankiCntKnown')) $('#ankiCntKnown').textContent = String(knw);
-    if ($('#ankiCntMastered')) $('#ankiCntMastered').textContent = String(mas);
+    const setCnt = (sel, val) => {
+      const el = $(sel);
+      if (!el) return;
+      if (window.HarukaMotion13?.animateNumber) window.HarukaMotion13.animateNumber(el, val);
+      else el.textContent = String(val);
+    };
+    setCnt('#ankiCntAll', certDeck.length);
+    setCnt('#ankiCntDue', due);
+    setCnt('#ankiCntNew', nw);
+    setCnt('#ankiCntUnknown', unk);
+    setCnt('#ankiCntKnown', knw);
+    setCnt('#ankiCntMastered', mas);
     document.querySelectorAll('#ankiStatusBar .anki-stat-pill').forEach((b) => {
       b.classList.toggle('active', b.dataset.ankiFilter === vocabAnkiFilter);
     });
+    requestAnimationFrame(() => window.HarukaMotion13?.syncTabIndicator($('#ankiStatusBar')));
   }
 
   function getFilteredVocabDeck() {
@@ -2250,9 +2257,15 @@
     } else {
       $('#reportDelta').textContent = '대화 기록 없음';
     }
-    if ($('#reportWeekAvg')) $('#reportWeekAvg').textContent = avg7;
+    if ($('#reportWeekAvg')) {
+      if (window.HarukaMotion13?.animateNumber) window.HarukaMotion13.animateNumber($('#reportWeekAvg'), Number(avg7), { decimals: 1 });
+      else $('#reportWeekAvg').textContent = avg7;
+    }
     if ($('#reportWeekCount')) $('#reportWeekCount').textContent = `${weekScores.length}턴 기록`;
-    if ($('#reportMonthAvg')) $('#reportMonthAvg').textContent = avg30;
+    if ($('#reportMonthAvg')) {
+      if (window.HarukaMotion13?.animateNumber) window.HarukaMotion13.animateNumber($('#reportMonthAvg'), Number(avg30), { decimals: 1 });
+      else $('#reportMonthAvg').textContent = avg30;
+    }
     if ($('#reportMonthCount')) $('#reportMonthCount').textContent = `${monthScores.length}턴 기록`;
     $('#reportStreak').textContent = `${st.currentStreak}일 연속`;
     $('#reportWeekTime').textContent = `이번 주 ${formatStudyDuration(getWeeklyStudySeconds())}`;
@@ -3193,7 +3206,10 @@
         <div class="msg ai">
           <div class="ai-row">
             <div class="ai-avatar">${renderAvatarInner(p)}</div>
-            <div class="typing">입력 중...</div>
+            <div class="typing-skeleton" aria-label="AI 응답 생성 중">
+              <span class="sk-line w90"></span>
+              <span class="sk-line w65"></span>
+            </div>
           </div>
         </div>
       `;
@@ -3307,6 +3323,7 @@
     activeMsgs.push(userMsg);
 
     sendingPersonaId = targetConvKey;
+    window.HarukaMotion13?.setProgress(true);
     const controller = new AbortController();
     chatAbortController = controller;
     const sendWatchdog = setTimeout(() => {
@@ -3691,6 +3708,7 @@
       showToast(err.message || '일시적인 오류가 발생했어요. 다시 시도해 주세요.');
     } finally {
       clearTimeout(sendWatchdog);
+      window.HarukaMotion13?.setProgress(false);
       if (audioBase64) {
         isTranscribing = false;
         updateMicButtons();
@@ -4904,9 +4922,15 @@
       $('#vocabModeTabs').addEventListener('click', (e) => {
         const b = e.target.closest('[data-vmode]');
         if (!b) return;
+        const order = ['card', 'list', 'auto'];
+        const prevIdx = order.indexOf(vocabViewMode);
+        const nextMode = b.dataset.vmode;
+        const nextIdx = order.indexOf(nextMode);
         stopVocabAutoPlay();
-        vocabViewMode = b.dataset.vmode;
+        vocabViewMode = nextMode;
         renderVocabCard();
+        const panelMap = { card: '#vocabCardPanel', list: '#vocabListPanel', auto: '#vocabAutoPanel' };
+        window.HarukaMotion13?.slidePanel($(panelMap[nextMode]), nextIdx >= prevIdx ? 1 : -1);
       });
     }
     if ($('#vocabSearch')) $('#vocabSearch').addEventListener('input', renderVocabList);
@@ -4938,13 +4962,26 @@
         if (rst) {
           const rid = rst.dataset.ankiReset;
           if (rid && ankiCardStore[rid]) {
+            const prevCard = { ...ankiCardStore[rid] };
+            const prevLegacy = vocabSrsMap[rid];
             delete ankiCardStore[rid];
             delete vocabSrsMap[rid];
             writeLocalJson(LS_ANKI_KEY, ankiCardStore);
             writeLocalJson(LS_VOCAB_SRS_KEY, vocabSrsMap);
             updateAnkiStatusCounts();
             renderVocabList();
-            showToast('↺ 새 단어로 초기화했어요.');
+            if (window.HarukaMotion13?.showUndoToast) {
+              window.HarukaMotion13.showUndoToast('새 단어로 초기화했어요.', () => {
+                ankiCardStore[rid] = prevCard;
+                if (prevLegacy) vocabSrsMap[rid] = prevLegacy;
+                writeLocalJson(LS_ANKI_KEY, ankiCardStore);
+                writeLocalJson(LS_VOCAB_SRS_KEY, vocabSrsMap);
+                updateAnkiStatusCounts();
+                renderVocabList();
+              });
+            } else {
+              showToast('↺ 새 단어로 초기화했어요.');
+            }
           }
           return;
         }
@@ -5162,6 +5199,7 @@
       stopMic({ silent: true });
       cancelInFlightChat();
       const convKey = getActiveConversationKey();
+      const prevSnapshot = Array.isArray(state.conversations[convKey]) ? JSON.parse(JSON.stringify(state.conversations[convKey])) : null;
       if (state.mode === 'opic') {
         const q = await pickFreshOpicQuestion(state.opicGrade);
         state.conversations.opic_coach_eva = [q];
@@ -5189,6 +5227,13 @@
         await saveState();
         renderMessages();
         prefetchTts(opening.jp, getActivePersonaObj(), state.lang);
+      }
+      if (prevSnapshot && prevSnapshot.length > 1 && window.HarukaMotion13?.showUndoToast) {
+        window.HarukaMotion13.showUndoToast('새 대화를 시작했어요.', async () => {
+          state.conversations[convKey] = prevSnapshot;
+          await saveState();
+          renderMessages();
+        });
       }
     });
 
@@ -5634,11 +5679,59 @@
       });
     }
 
-    // ---- PART B: Foreign-Language Diary App (Voice + Line-by-Line + Native Polish + Archive + 9:16 Card) ----
+    // ---- PART B: Foreign-Language Diary App (5-Lang Selector + Wide Box + Write/Archive 2-Tab Split) ----
     const DIARY_STORE_KEY = 'haruka_v2_diary_entries';
     let lastDiaryData = null;
     let diaryDraftLines = [];
     let diaryRec = null;
+    let diaryLang = 'ja';
+    let diaryViewTab = 'write';
+
+    function syncDiaryHeaderUI() {
+      const langNamesKo = { ja: '일본어', en: '영어', zh: '중국어', es: '스페인어', ko: '한국어' };
+      if ($('#diaryWriteInput')) {
+        $('#diaryWriteInput').lang = diaryLang;
+        $('#diaryWriteInput').placeholder = `${langNamesKo[diaryLang] || '외국어'}로 오늘 있었던 일을 편하게 적어 보세요. 문법·시제만 깔끔하게 교정해 드려요!`;
+      }
+      if ($('#diaryDate')) {
+        $('#diaryDate').textContent = `${new Date().toISOString().slice(0, 10)} · ${langNamesKo[diaryLang] || diaryLang.toUpperCase()} 일기`;
+      }
+      document.querySelectorAll('#diaryLangTabs .wb-tab').forEach((b) => {
+        b.classList.toggle('active', b.dataset.dlang === diaryLang);
+      });
+      document.querySelectorAll('#diaryViewTabs .wb-mode-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.dtab === diaryViewTab);
+      });
+      $('#diaryWritePanel')?.classList.toggle('hidden', diaryViewTab !== 'write');
+      $('#diaryArchivePanel')?.classList.toggle('hidden', diaryViewTab !== 'archive');
+      $('#diaryLangTabs')?.classList.toggle('hidden', diaryViewTab !== 'write');
+    }
+
+    if ($('#diaryViewTabs')) {
+      $('#diaryViewTabs').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-dtab]');
+        if (!b) return;
+        const prev = diaryViewTab;
+        diaryViewTab = b.dataset.dtab || 'write';
+        syncDiaryHeaderUI();
+        if (diaryViewTab === 'archive') renderDiaryArchive();
+        if (prev !== diaryViewTab) {
+          window.HarukaMotion13?.slidePanel(
+            diaryViewTab === 'archive' ? $('#diaryArchivePanel') : $('#diaryWritePanel'),
+            diaryViewTab === 'archive' ? 1 : -1
+          );
+        }
+      });
+    }
+    if ($('#diaryLangTabs')) {
+      $('#diaryLangTabs').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-dlang]');
+        if (!b) return;
+        stopDiaryVoiceIfActive();
+        diaryLang = b.dataset.dlang || 'ja';
+        syncDiaryHeaderUI();
+      });
+    }
     function stopDiaryVoiceIfActive() {
       if (diaryRec) {
         try { diaryRec.stop(); } catch (_) {}
@@ -5651,8 +5744,8 @@
       if (!box) return;
       const update = () => {
         box.innerHTML = diaryDraftLines.map((line, i) => `
-          <div class="diary-line-row" data-flip-key="dl_${i}_${escapeHtml(line.slice(0, 12))}">
-            <span>${escapeHtml(line)}</span>
+          <div class="diary-line-row" draggable="true" data-flip-key="dl_${i}_${escapeHtml(line.slice(0, 12))}">
+            <span>⋮⋮ ${escapeHtml(line)}</span>
             <button class="diary-line-del" data-del-dline="${i}" type="button" aria-label="문장 삭제">✕</button>
           </div>
         `).join('');
@@ -5660,6 +5753,13 @@
       if (window.HarukaUX?.flipAnimate) window.HarukaUX.flipAnimate(box, update);
       else update();
     };
+    if ($('#diarySentenceList') && window.HarukaMotion13?.bindDragReorder) {
+      window.HarukaMotion13.bindDragReorder($('#diarySentenceList'), '.diary-line-row', (from, to) => {
+        const [moved] = diaryDraftLines.splice(from, 1);
+        diaryDraftLines.splice(to, 0, moved);
+        renderDiaryDraftLines();
+      });
+    }
     const pushDiaryLine = (raw) => {
       const t = String(raw || '').trim();
       if (!t) return;
@@ -5670,8 +5770,15 @@
       $('#diarySentenceList').addEventListener('click', (e) => {
         const del = e.target.closest('[data-del-dline]');
         if (!del) return;
-        diaryDraftLines.splice(Number(del.dataset.delDline), 1);
+        const idx = Number(del.dataset.delDline);
+        const removed = diaryDraftLines.splice(idx, 1)[0];
         renderDiaryDraftLines();
+        if (removed && window.HarukaMotion13?.showUndoToast) {
+          window.HarukaMotion13.showUndoToast('문장을 삭제했어요.', () => {
+            diaryDraftLines.splice(Math.min(idx, diaryDraftLines.length), 0, removed);
+            renderDiaryDraftLines();
+          });
+        }
       });
     }
     if ($('#btnDiaryAddLine')) {
@@ -5680,15 +5787,6 @@
         if (!inp) return;
         pushDiaryLine(inp.value);
         inp.value = '';
-      });
-    }
-    if ($('#diaryWriteInput')) {
-      $('#diaryWriteInput').addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' && !e.isComposing) {
-          e.preventDefault();
-          pushDiaryLine($('#diaryWriteInput').value);
-          $('#diaryWriteInput').value = '';
-        }
       });
     }
     if ($('#btnDiaryMic')) {
@@ -5700,23 +5798,31 @@
           try { diaryRec.stop(); } catch (_) {}
           diaryRec = null;
           btn.classList.remove('recording');
+          btn.textContent = '🎙 말로 쓰기';
           return;
         }
-        const effectiveLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
         const langMap = { ja: 'ja-JP', en: 'en-US', zh: 'zh-CN', es: 'es-ES', ko: 'ko-KR' };
         const rec = new SR();
-        rec.lang = langMap[effectiveLang] || 'ja-JP';
+        rec.lang = langMap[diaryLang] || 'ja-JP';
         rec.interimResults = false;
         rec.continuous = false;
         diaryRec = rec;
         btn.classList.add('recording');
+        btn.textContent = '⏹ 듣는 중...';
         rec.onresult = (ev) => {
           const txt = ev.results?.[0]?.[0]?.transcript || '';
-          if (txt.trim()) pushDiaryLine(txt.trim());
+          if (txt.trim()) {
+            const ta = $('#diaryWriteInput');
+            if (ta) {
+              ta.value = ta.value.trim() ? `${ta.value.trim()}\n${txt.trim()}` : txt.trim();
+            } else {
+              pushDiaryLine(txt.trim());
+            }
+          }
         };
-        rec.onerror = () => { btn.classList.remove('recording'); diaryRec = null; };
-        rec.onend = () => { btn.classList.remove('recording'); diaryRec = null; };
-        try { rec.start(); } catch (_) { btn.classList.remove('recording'); diaryRec = null; }
+        rec.onerror = () => { btn.classList.remove('recording'); btn.textContent = '🎙 말로 쓰기'; diaryRec = null; };
+        rec.onend = () => { btn.classList.remove('recording'); btn.textContent = '🎙 말로 쓰기'; diaryRec = null; };
+        try { rec.start(); } catch (_) { btn.classList.remove('recording'); btn.textContent = '🎙 말로 쓰기'; diaryRec = null; }
       });
     }
     const loadDiaryEntries = () => {
@@ -5743,7 +5849,7 @@
           <div class="diary-archive-top">
             <span>${escapeHtml(item.date || '')} · ${escapeHtml(String(item.lang || 'ja').toUpperCase())}</span>
             <div style="display:flex;gap:6px;">
-              <button class="quiet-btn btn-speak" data-text="${escapeHtml(item.diaryText || '')}" type="button">🔊</button>
+              <button class="quiet-btn btn-diary-arch-speak" data-text="${escapeHtml(item.diaryText || '')}" data-lang="${escapeHtml(item.lang || 'ja')}" type="button">🔊</button>
               <button class="quiet-btn" data-del-diary="${idx}" type="button">✕</button>
             </div>
           </div>
@@ -5780,9 +5886,9 @@
     if ($('#btnOpenDiary')) {
       $('#btnOpenDiary').addEventListener('click', () => {
         closeDrawer();
-        const effectiveLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
-        if ($('#diaryWriteInput')) $('#diaryWriteInput').lang = effectiveLang;
-        $('#diaryDate').textContent = `${new Date().toISOString().slice(0, 10)} · 내 외국어 일기장 (${effectiveLang.toUpperCase()})`;
+        diaryLang = state.mode === 'opic' ? getCertExamLang() : (state.lang || 'ja');
+        diaryViewTab = 'write';
+        syncDiaryHeaderUI();
         renderDiaryDraftLines();
         renderDiaryArchive();
         $('#diaryModal')?.classList.remove('hidden');
@@ -5792,25 +5898,37 @@
     if ($('#btnDiarySpeak')) {
       $('#btnDiarySpeak').addEventListener('click', () => {
         if (lastDiaryData?.diaryText) {
-          const effectiveLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
-          speak(lastDiaryData.diaryText, getActivePersonaObj(), effectiveLang);
+          speak(lastDiaryData.diaryText, null, diaryLang);
         }
       });
     }
     if ($('#diaryArchiveList')) {
       $('#diaryArchiveList').addEventListener('click', (e) => {
+        const sp = e.target.closest('.btn-diary-arch-speak');
+        if (sp) {
+          speak(sp.dataset.text || '', null, sp.dataset.lang || 'ja');
+          return;
+        }
         const del = e.target.closest('[data-del-diary]');
         if (!del) return;
         const idx = Number(del.dataset.delDiary);
         const list = loadDiaryEntries();
-        list.splice(idx, 1);
+        const removed = list.splice(idx, 1)[0];
         try { localStorage.setItem(DIARY_STORE_KEY, JSON.stringify(list)); } catch (_) {}
         renderDiaryArchive();
+        if (removed && window.HarukaMotion13?.showUndoToast) {
+          window.HarukaMotion13.showUndoToast('일기를 삭제했어요.', () => {
+            const cur = loadDiaryEntries();
+            cur.splice(Math.min(idx, cur.length), 0, removed);
+            try { localStorage.setItem(DIARY_STORE_KEY, JSON.stringify(cur)); } catch (_) {}
+            renderDiaryArchive();
+          });
+        }
       });
     }
     const runDiaryRequest = async (fromChat = false) => {
       const btn = fromChat ? $('#btnDiaryFromChat') : $('#btnGenerateDiary');
-      const effectiveLang = state.mode === 'opic' ? getCertExamLang() : state.lang;
+      const effectiveLang = diaryLang || (state.mode === 'opic' ? getCertExamLang() : state.lang);
       const typedNow = ($('#diaryWriteInput')?.value || '').trim();
       const allLines = [...diaryDraftLines, ...(typedNow ? [typedNow] : [])];
       const userEntry = fromChat ? '' : allLines.join('\n');

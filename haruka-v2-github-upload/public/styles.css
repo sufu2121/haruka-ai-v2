@@ -282,20 +282,6 @@ body.user-recording .liquid-orb {
   color: var(--ink);
 }
 
-.api-dot {
-  position: absolute;
-  top: 7px;
-  right: 7px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #D1D1D6;
-}
-
-.api-dot.on {
-  background: var(--green);
-}
-
 /* Chat Stream */
 .chat-scroll {
   flex: 1;
@@ -1487,63 +1473,6 @@ body.user-recording .liquid-orb {
   margin-bottom: 2px;
 }
 
-.streak-ring-wrap {
-  position: relative;
-  width: 40px;
-  height: 40px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.streak-ring {
-  width: 40px;
-  height: 40px;
-  transform: rotate(-90deg);
-}
-
-.streak-track {
-  fill: none;
-  stroke: rgba(15, 23, 42, 0.09);
-  stroke-width: 3.5;
-}
-
-.streak-fill {
-  fill: none;
-  stroke: var(--amber);
-  stroke-width: 3.5;
-  stroke-linecap: round;
-  stroke-dasharray: 100.53;
-  stroke-dashoffset: 100.53;
-  transition: stroke-dashoffset 0.35s ease;
-}
-
-.streak-fire {
-  position: absolute;
-  font-size: 0.95rem;
-  line-height: 1;
-}
-
-.streak-info {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.streak-main {
-  font-size: 0.88rem;
-  font-weight: 800;
-  color: var(--ink);
-  letter-spacing: -0.02em;
-}
-
-.streak-sub {
-  font-size: 0.73rem;
-  color: var(--ink-2);
-}
-
 /* Gemini-Style Liquid Glass API Quota Card */
 .quota-card {
   display: flex;
@@ -2216,55 +2145,6 @@ html[data-theme="midnight"] .drawer-routine-card {
   border-radius: 14px !important;
 }
 
-.mission-strip {
-  width: 100%;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 8px 10px;
-  border-radius: 14px;
-  background: rgba(255, 240, 248, 0.62);
-  border: 1px solid rgba(157, 42, 99, 0.10);
-}
-
-.mission-title-btn {
-  border: none;
-  background: transparent;
-  font-family: inherit;
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--accent);
-  cursor: pointer;
-  white-space: nowrap;
-  padding: 0;
-}
-
-.mission-words {
-  display: flex;
-  gap: 5px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.mission-word-chip {
-  font-size: 0.7rem;
-  font-weight: 600;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.95);
-  color: var(--ink-2);
-  white-space: nowrap;
-}
-
-.mission-word-chip.done {
-  background: rgba(157, 42, 99, 0.13);
-  border-color: rgba(157, 42, 99, 0.25);
-  color: var(--accent);
-}
-
 .score10-pill {
   font-size: 0.72rem;
   font-weight: 800;
@@ -2809,22 +2689,6 @@ html[data-theme="midnight"] .anki-reveal-btn { background: rgba(157, 42, 99, 0.2
   font-size: 0.78rem;
   font-weight: 700;
   white-space: nowrap;
-}
-
-.icon-btn.settings-pill-btn {
-  background: rgba(255, 255, 255, 0.74);
-  border: 1px solid rgba(255, 255, 255, 0.94);
-  color: var(--ink);
-  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.98);
-}
-
-.icon-btn.settings-pill-btn:hover {
-  background: rgba(255, 255, 255, 0.95);
-}
-
-.icon-btn.settings-pill-btn .api-dot {
-  top: 4px;
-  right: 5px;
 }
 
 .pill-ic {
@@ -3885,18 +3749,6 @@ html[data-theme="midnight"] .anki-reveal-btn { background: rgba(157, 42, 99, 0.2
 }
 
 /* ---------- Daily 3-Min Routine Strip (Inside Floating Dynamic Island) ---------- */
-.routine-strip {
-  width: 100%;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 8px 10px;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.74);
-  border: 1px solid rgba(15, 23, 42, 0.06);
-}
 
 .routine-steps-row {
   display: flex;
@@ -3915,14 +3767,6 @@ html[data-theme="midnight"] .anki-reveal-btn { background: rgba(157, 42, 99, 0.2
     padding: 5px 10px;
     font-size: 0.68rem;
   }
-}
-
-.routine-title {
-  font-size: 0.72rem;
-  font-weight: 800;
-  color: var(--accent);
-  white-space: nowrap;
-  flex-shrink: 0;
 }
 
 .routine-step {
@@ -4519,17 +4363,7 @@ html[data-theme="midnight"] .header-name {
   font-weight: 700;
   color: #0369A1;
 }
-.quote-textarea {
-  width: 100%;
-  border-radius: 14px;
-  border: 1px solid rgba(15, 23, 42, 0.12);
-  background: rgba(255, 255, 255, 0.8);
-  padding: 11px 12px;
-  font-family: inherit;
-  font-size: 0.9rem;
-  color: var(--ink);
-  resize: vertical;
-}
+
 .upgrade-card-item {
   padding: 12px 14px;
   border-radius: 16px;
@@ -4549,9 +4383,6 @@ html[data-theme="midnight"] .header-name {
 }
 .upgrade-card-text { font-size: 0.94rem; font-weight: 700; color: var(--ink); }
 .upgrade-card-ko { font-size: 0.8rem; color: var(--ink-2); }
-.call-header-btn {
-  font-size: 0.92rem;
-}
 
 /* ============================================================================
  * UNIFIED LIQUID GLASS OVERLAYS (ZERO GRAY!) + COMPLETE DARK LIQUID MODE
@@ -4626,17 +4457,7 @@ html[data-theme="midnight"] .header-name {
   padding: 7px 10px;
   border-radius: 10px;
 }
-.diary-archive-wrap {
-  margin-top: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.diary-archive-head {
-  font-size: 0.8rem;
-  font-weight: 800;
-  color: var(--ink-2);
-}
+
 .diary-archive-list {
   display: flex;
   flex-direction: column;
@@ -5308,7 +5129,6 @@ html[data-theme-variant="midnight_galaxy"] .send-circle {
   100% { opacity: 0; transform: translate3d(-260px, 165px, 0) rotate(-32deg); }
 }
 
-
 /* ============================================================================
  * DARK MODE (밤1 & 밤2 은하수) — AI BUBBLE (.ai-content) & .check-example FIX
  * ========================================================================== */
@@ -5756,3 +5576,375 @@ html[data-theme="midnight"] .app-recovery-overlay { background: rgba(11, 15, 25,
 html[data-theme="midnight"] .app-recovery-card { background: #141B2D; border-color: rgba(255, 255, 255, 0.12); }
 html[data-theme="midnight"] .app-recovery-title { color: #F8FAFC; }
 html[data-theme="midnight"] .app-recovery-desc { color: #CBD5E1; }
+
+/* ===== Foreign-Language Diary Wide Editor & 2-Tab Split ===== */
+.diary-sticky-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.diary-tab-cnt {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  background: rgba(157, 42, 99, 0.14);
+  color: #9D2A63;
+}
+.wb-mode-btn.active .diary-tab-cnt {
+  background: rgba(255, 255, 255, 0.24);
+  color: #FFFFFF;
+}
+.diary-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+.diary-write-box.wide {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+}
+.diary-textarea {
+  width: 100%;
+  min-height: 136px;
+  padding: 14px;
+  border-radius: var(--r-md, 16px);
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  background: rgba(255, 255, 255, 0.86);
+  color: var(--ink, #1D1D1F);
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1.6;
+  resize: vertical;
+  outline: none;
+  box-sizing: border-box;
+}
+.diary-textarea:focus {
+  border-color: #9D2A63;
+  box-shadow: 0 0 0 3px rgba(157, 42, 99, 0.12);
+}
+.diary-write-toolbar {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.diary-mic-pill.recording {
+  background: #E11D48 !important;
+  color: #FFFFFF !important;
+}
+html[data-theme="midnight"] .diary-textarea {
+  background: rgba(20, 27, 45, 0.86);
+  color: #F8FAFC;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* ===== 13 Micro-Interaction Motions (Same Design · Same Layout · Only Motion Changes) ===== */
+/* 01 Button press + 05 Magnetic pull + 08 Expanding buttons + 12 Interruptible transitions */
+.primary-btn,
+.quiet-btn,
+.icon-btn,
+.header-pill-btn,
+.send-circle,
+.persona-pill,
+.wb-mode-btn,
+.wb-tab,
+.anki-stat-pill,
+.anki-reveal-btn {
+  transition: transform 0.24s cubic-bezier(0.34, 1.32, 0.64, 1),
+              background-color 0.2s ease,
+              box-shadow 0.2s ease,
+              padding 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+              width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#btnSend,
+.primary-btn,
+.header-pill-btn,
+.icon-btn {
+  transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0);
+}
+.primary-btn:active,
+.quiet-btn:active,
+.icon-btn:active,
+.header-pill-btn:active,
+.send-circle:active,
+.persona-pill:active,
+.anki-reveal-btn:active {
+  transform: translate3d(var(--mag-x, 0px), var(--mag-y, 0px), 0) scale(0.94) !important;
+  transition-duration: 0.08s;
+}
+
+/* 02 Sliding Tab Indicator */
+.m13-tab-host {
+  position: relative;
+}
+.m13-tab-host > button {
+  position: relative;
+  z-index: 1;
+}
+.m13-tab-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  background: rgba(157, 42, 99, 0.12);
+  border: 1px solid rgba(157, 42, 99, 0.18);
+  box-shadow: 0 2px 10px rgba(157, 42, 99, 0.08);
+  opacity: 0;
+  transition: transform 0.3s cubic-bezier(0.34, 1.24, 0.64, 1),
+              width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+              height 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.2s ease;
+}
+html[data-theme="midnight"] .m13-tab-pill {
+  background: rgba(244, 114, 182, 0.18);
+  border-color: rgba(244, 114, 182, 0.32);
+}
+
+/* 04 Expanding Cards */
+.anki-answer-wrap:not(.hidden),
+.diary-preview-card:not(.hidden),
+.crisis-tr-reveal:not(.hidden),
+details.license-details[open] > div {
+  animation: m13ExpandCard 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: top center;
+}
+@keyframes m13ExpandCard {
+  0% { opacity: 0; transform: translateY(-6px) scaleY(0.96); }
+  100% { opacity: 1; transform: translateY(0) scaleY(1); }
+}
+
+/* 06 Mouse Specular Spotlight */
+.ai-content,
+.check-card,
+.vocab-flashcard,
+.report-kpi,
+.diary-archive-item,
+.toss-item,
+.trend-card {
+  position: relative;
+}
+.m13-spot-on::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(220px circle at var(--spot-x, 50%) var(--spot-y, 50%), rgba(255, 255, 255, 0.32), transparent 70%);
+  z-index: 1;
+}
+html[data-theme="midnight"] .m13-spot-on::after {
+  background: radial-gradient(220px circle at var(--spot-x, 50%) var(--spot-y, 50%), rgba(244, 114, 182, 0.14), transparent 70%);
+}
+
+/* 07 Icon Morphing */
+.m13-morph-pop {
+  animation: m13MorphPop 0.38s cubic-bezier(0.34, 1.48, 0.64, 1) both;
+}
+@keyframes m13MorphPop {
+  0% { transform: scale(0.7) rotate(-25deg); }
+  60% { transform: scale(1.24) rotate(10deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+/* 11 Drag and Drop */
+.diary-line-row[draggable="true"] {
+  cursor: grab;
+  user-select: none;
+}
+.diary-line-row.m13-dragging {
+  opacity: 0.62;
+  transform: scale(1.02);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.16);
+  cursor: grabbing;
+}
+
+/* 13 Animated Undo Toast with Shrinking Progress Bar */
+.m13-undo-toast {
+  position: fixed;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9998;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px 11px 16px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.92);
+  color: #F8FAFC;
+  font-size: 0.8rem;
+  font-weight: 700;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+  overflow: hidden;
+  animation: modalOvershootIn 0.3s cubic-bezier(0.34, 1.32, 0.64, 1) both;
+}
+.m13-undo-toast.out {
+  opacity: 0;
+  transform: translateX(-50%) translateY(12px) scale(0.95);
+  transition: opacity 0.24s ease, transform 0.24s ease;
+}
+.m13-undo-btn {
+  border: none;
+  background: rgba(244, 114, 182, 0.22);
+  color: #F9A8D4;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 800;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.m13-undo-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  width: 100%;
+  background: linear-gradient(90deg, #F472B6, #38BDF8);
+  transform-origin: left center;
+  animation: m13UndoShrink linear forwards;
+}
+@keyframes m13UndoShrink {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+/* ===== Part 2 Motions + View Transition Depth + 8 Color Rules + Perceived Performance ===== */
+/* Image 2 #3: Pin Header & Bottom Dock still during View Transitions */
+.header { view-transition-name: app-header; }
+.bottom-dock { view-transition-name: app-dock; }
+
+/* Image 2 #4: iOS Sheet Depth (background app steps back smoothly when sheet rises) */
+.app {
+  transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+              filter 0.32s ease,
+              border-radius 0.32s ease;
+  transform-origin: center top;
+}
+body.m13-sheet-open .app {
+  transform: scale(0.968);
+  filter: brightness(0.95);
+  border-radius: 22px;
+}
+
+/* Part 2 #02: Top Hairline Liquid Progress Bar */
+.m13-progress-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  height: 2.5px;
+  width: 0%;
+  z-index: 99999;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(90deg, #9D2A63, #EC4899, #38BDF8);
+  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+}
+.m13-progress-bar.loading {
+  opacity: 1;
+  width: 78%;
+  transition: width 3.2s cubic-bezier(0.1, 0.7, 0.2, 1), opacity 0.15s ease;
+}
+.m13-progress-bar.done {
+  opacity: 0;
+  width: 100%;
+  transition: width 0.22s ease, opacity 0.32s ease 0.12s;
+}
+
+/* Part 2 #03 & Image 4: Shimmer Skeleton Loading Bubble */
+.typing-skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: min(240px, 68vw);
+  padding: 13px 15px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.74);
+  backdrop-filter: blur(14px);
+}
+.sk-line {
+  height: 11px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(157, 42, 99, 0.08) 25%, rgba(157, 42, 99, 0.18) 50%, rgba(157, 42, 99, 0.08) 75%);
+  background-size: 200% 100%;
+  animation: m13Shimmer 1.3s ease-in-out infinite;
+}
+.sk-line.w90 { width: 92%; }
+.sk-line.w65 { width: 64%; }
+html[data-theme="midnight"] .typing-skeleton { background: rgba(24, 32, 54, 0.78); }
+html[data-theme="midnight"] .sk-line {
+  background: linear-gradient(90deg, rgba(244, 114, 182, 0.12) 25%, rgba(244, 114, 182, 0.28) 50%, rgba(244, 114, 182, 0.12) 75%);
+  background-size: 200% 100%;
+}
+@keyframes m13Shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+/* Part 2 #04: Input Focus Ring Feedback */
+.input-pill:focus-within {
+  box-shadow: 0 0 0 2.5px rgba(157, 42, 99, 0.16), 0 8px 24px rgba(157, 42, 99, 0.08);
+}
+
+/* Part 2 #09: Micro Particle Sparkle Burst */
+.m13-spark {
+  position: fixed;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  pointer-events: none;
+  z-index: 99999;
+  animation: m13SparkFly 0.44s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+@keyframes m13SparkFly {
+  0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+  100% { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0); opacity: 0; }
+}
+
+/* Part 2 #11: Calm Empty-State Entrance */
+.phrase-empty {
+  animation: uxStaggerSlide 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Image 3 (8 Color Rules: Tinted Neutrals, Background not harsh borders) */
+.report-kpi,
+.trend-card,
+.share-preview-card,
+.diary-archive-item {
+  border-color: rgba(15, 23, 42, 0.05) !important;
+}
+html[data-theme="midnight"] .report-kpi,
+html[data-theme="midnight"] .trend-card,
+html[data-theme="midnight"] .share-preview-card,
+html[data-theme="midnight"] .diary-archive-item {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+/* Image 4: Reserved Image Space (Zero CLS) + Blur-Up Smooth Decode */
+.avatar-img,
+.pill-avatar,
+.crisis-img,
+.tmi-img,
+.dating-portrait {
+  background-color: rgba(157, 42, 99, 0.07);
+  transition: filter 0.32s ease, opacity 0.28s ease;
+}
+.crisis-img,
+.tmi-img {
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  filter: blur(6px);
+  opacity: 0.72;
+}
+.crisis-img.img-loaded,
+.tmi-img.img-loaded {
+  filter: blur(0);
+  opacity: 1;
+}

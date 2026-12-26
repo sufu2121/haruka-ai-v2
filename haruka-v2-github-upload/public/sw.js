@@ -1,9 +1,10 @@
-const CACHE_NAME = 'haruka-v2-shell-v3';
+const CACHE_NAME = 'haruka-v2-shell-v4';
 const STATIC_ASSETS = [
   '/',
   '/styles.css',
   '/lang-engine.js',
   '/liquid-ux.js',
+  '/motion-13.js',
   '/app.js',
   '/manifest.json'
 ];

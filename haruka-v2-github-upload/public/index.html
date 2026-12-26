@@ -988,40 +988,55 @@
     </div>
   </div>
 
-  <!-- Foreign-Language Diary App Modal (Write + Native Polish + Archive + 9:16 Card) -->
-  <div id="diaryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="외국어 일기장">
-    <div class="modal-card v2-sheet">
+  <!-- Foreign-Language Diary App Modal (Full-Screen, 5-Lang Selector, Write / Archive 2-Tab Split) -->
+  <div id="diaryModal" class="modal-backdrop hidden fullscreen-backdrop" role="dialog" aria-modal="true" aria-label="외국어 일기장">
+    <div class="modal-card v2-sheet fullscreen-sheet">
       <div class="modal-head">
         <h2>📔 외국어 일기장</h2>
-        <button id="btnCloseDiary" class="close-btn" type="button">✕</button>
+        <button id="btnCloseDiary" class="close-btn" type="button" aria-label="닫기">✕</button>
       </div>
-      <div class="modal-body v2-body">
-        <div class="diary-write-box">
-          <div class="diary-date" id="diaryDate">TODAY · HARUKA V2</div>
-          <div id="diarySentenceList" class="diary-sentence-list"></div>
-          <div class="diary-input-row">
-            <input id="diaryWriteInput" class="diary-line-input" type="text" maxlength="240" placeholder="한 문장씩 말하거나 적고 Enter..." autocomplete="off" />
-            <button id="btnDiaryMic" class="diary-mic-btn" type="button" title="말로 일기 쓰기">🎙</button>
-            <button id="btnDiaryAddLine" class="diary-add-btn" type="button" title="문장 추가">+</button>
+      <div class="wb-sticky-bar diary-sticky-bar">
+        <div class="wb-mode-tabs" id="diaryViewTabs" role="tablist">
+          <button class="wb-mode-btn active" data-dtab="write" type="button">✍️ 일기 쓰기</button>
+          <button class="wb-mode-btn" data-dtab="archive" type="button">📚 쓴 일기 보기 <span id="diaryArchiveCount" class="diary-tab-cnt">0</span></button>
+        </div>
+        <div class="wb-lang-tabs" id="diaryLangTabs" role="tablist" aria-label="일기 작성 언어 선택">
+          <button class="wb-tab active" data-dlang="ja" type="button">🇯🇵 일본어</button>
+          <button class="wb-tab" data-dlang="en" type="button">🇺🇸 영어</button>
+          <button class="wb-tab" data-dlang="zh" type="button">🇨🇳 중국어</button>
+          <button class="wb-tab" data-dlang="es" type="button">🇪🇸 스페인어</button>
+          <button class="wb-tab" data-dlang="ko" type="button">🇰🇷 한국어</button>
+        </div>
+      </div>
+      <div class="modal-body v2-body fullscreen-list-body">
+        <!-- Tab 1: Write Diary -->
+        <div id="diaryWritePanel" class="diary-panel">
+          <div class="diary-write-box wide">
+            <div class="diary-date" id="diaryDate">TODAY · EN</div>
+            <div id="diarySentenceList" class="diary-sentence-list"></div>
+            <textarea id="diaryWriteInput" class="diary-textarea" rows="5" maxlength="800" placeholder="오늘 있었던 일을 편하게 적어 보세요. 문법·시제만 깔끔하게 교정해 드려요!"></textarea>
+            <div class="diary-write-toolbar">
+              <button id="btnDiaryMic" class="quiet-btn diary-mic-pill" type="button" title="말로 일기 쓰기">🎙 말로 쓰기</button>
+              <button id="btnDiaryAddLine" class="quiet-btn" type="button" title="문장 줄 분리">+ 줄 추가</button>
+              <button id="btnDiaryFromChat" class="quiet-btn" type="button">💬 대화 요약</button>
+            </div>
+            <button id="btnGenerateDiary" class="primary-btn full" style="margin-top:4px;" type="button">✍️ 문법 교정 · 저장</button>
           </div>
-          <div style="display:flex;gap:7px;flex-wrap:wrap;margin-top:6px;">
-            <button id="btnGenerateDiary" class="primary-btn" style="flex:1;" type="button">✍️ 원어민 첨삭 · 저장</button>
-            <button id="btnDiaryFromChat" class="quiet-btn" type="button">💬 대화로 자동쓰기</button>
+          <div class="diary-preview-card hidden" id="diaryPreviewCard">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <div class="diary-title" id="diaryTitle"></div>
+              <button id="btnDiarySpeak" class="quiet-btn" type="button">🔊 듣기</button>
+            </div>
+            <div class="diary-text" id="diaryText"></div>
+            <div class="diary-ko" id="diaryKo"></div>
+            <div class="diary-key hidden" id="diaryKeyPhrase"></div>
+            <div class="diary-tip hidden" id="diaryTip"></div>
+            <button id="btnDownloadDiaryCard" class="quiet-btn" style="align-self:flex-start;margin-top:4px;" type="button">📥 9:16 카드 저장</button>
           </div>
         </div>
-        <div class="diary-preview-card hidden" id="diaryPreviewCard">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-            <div class="diary-title" id="diaryTitle"></div>
-            <button id="btnDiarySpeak" class="quiet-btn" type="button">🔊 듣기</button>
-          </div>
-          <div class="diary-text" id="diaryText"></div>
-          <div class="diary-ko" id="diaryKo"></div>
-          <div class="diary-key hidden" id="diaryKeyPhrase"></div>
-          <div class="diary-tip hidden" id="diaryTip"></div>
-          <button id="btnDownloadDiaryCard" class="quiet-btn" style="align-self:flex-start;margin-top:4px;" type="button">📥 9:16 카드 저장</button>
-        </div>
-        <div class="diary-archive-wrap">
-          <div class="diary-archive-head">📚 저장된 내 일기 <span id="diaryArchiveCount">0</span></div>
+
+        <!-- Tab 2: Saved Diaries Archive -->
+        <div id="diaryArchivePanel" class="diary-panel hidden">
           <div id="diaryArchiveList" class="diary-archive-list"></div>
         </div>
       </div>
@@ -1108,6 +1123,7 @@
   <script src="/data/i18n-v2.js"></script>
   <script src="/lang-engine.js"></script>
   <script src="/liquid-ux.js"></script>
+  <script src="/motion-13.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>
